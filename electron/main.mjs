@@ -293,6 +293,39 @@ async function runSmokeTest(win) {
         const blocksFeatureRemoved = !document.getElementById('slashMenu') && !document.getElementById('tabSettingsBlocks');
         const hasNoteCountField = Array.isArray(treeRes?.data?.tree) && treeRes.data.tree.every((n) => n.type !== 'folder' || typeof n.noteCount === 'number');
         const customSelectCount = document.querySelectorAll('.cs-wrap .cs-trigger').length;
+        const fontTrigger = document.getElementById('fontSelect')?.closest('.cs-wrap')?.querySelector('.cs-trigger');
+        let fontOptionHeight = 0;
+        let fontOptionScrollHeight = 0;
+        let fontFilterCount = 0;
+        let fontPickerOk = false;
+        if (fontTrigger) {
+          fontTrigger.click();
+          await new Promise((resolve) => requestAnimationFrame(resolve));
+          const popupEl = document.getElementById('customSelectPopup');
+          const allPopupOpts = popupEl ? Array.from(popupEl.querySelectorAll('.cs-option')) : [];
+          const firstVisibleOpt = allPopupOpts.find((o) => !o.hidden) || null;
+          if (firstVisibleOpt) {
+            fontOptionHeight = firstVisibleOpt.getBoundingClientRect().height;
+            fontOptionScrollHeight = firstVisibleOpt.scrollHeight;
+          }
+          const searchInputEl = popupEl?.querySelector('.cs-search-input');
+          let loraVisible = false;
+          if (searchInputEl) {
+            searchInputEl.value = 'lora';
+            searchInputEl.dispatchEvent(new Event('input', { bubbles: true }));
+            const visibleAfterFilter = Array.from(popupEl.querySelectorAll('.cs-option')).filter((o) => !o.hidden);
+            fontFilterCount = visibleAfterFilter.length;
+            loraVisible = visibleAfterFilter.some((o) => (o.textContent || '').trim() === 'Lora');
+          }
+          document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          fontPickerOk =
+            Boolean(firstVisibleOpt) &&
+            fontOptionHeight >= 26 &&
+            fontOptionScrollHeight <= Math.ceil(fontOptionHeight) + 2 &&
+            fontFilterCount > 0 &&
+            fontFilterCount < allPopupOpts.length &&
+            loraVisible;
+        }
         const alignBtnExists = Boolean(document.querySelector('[data-align="center"]'));
         const dock = document.getElementById('docMetaDock');
         const stage = document.getElementById('workspaceStage');
@@ -343,6 +376,10 @@ async function runSmokeTest(win) {
           wikiLinkPlainBlue,
           wikiColor,
           customSelectCount,
+          fontPickerOk,
+          fontOptionHeight,
+          fontOptionScrollHeight,
+          fontFilterCount,
           alignBtnExists,
           dockOverflowX,
           hasNoteCountField,
@@ -369,6 +406,7 @@ async function runSmokeTest(win) {
       report.blocksFeatureRemoved &&
       report.wikiLinkPlainBlue &&
       report.customSelectCount >= 3 &&
+      report.fontPickerOk &&
       report.alignBtnExists &&
       report.dockOverflowX <= 1 &&
       report.hasNoteCountField &&

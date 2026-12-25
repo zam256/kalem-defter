@@ -44,7 +44,7 @@ export function closeCustomSelect() {
 
 function positionPopup(popup, trigger) {
   const rect = trigger.getBoundingClientRect();
-  const minW = Math.max(rect.width, 132);
+  const minW = Math.max(rect.width, popup.classList.contains('has-search') ? 220 : 132);
   popup.style.minWidth = `${Math.round(minW)}px`;
   popup.style.maxWidth = `${Math.min(340, window.innerWidth - 16)}px`;
   popup.style.left = '0px';
@@ -73,6 +73,7 @@ function getVisibleEnabledOptions(popup) {
 function setActiveOption(popup, idx) {
   const opts = getVisibleEnabledOptions(popup);
   if (!opts.length) {
+    popup.querySelectorAll('.cs-option.is-active').forEach((o) => o.classList.remove('is-active'));
     activeIndex = -1;
     return;
   }
@@ -193,6 +194,7 @@ function openForSelect(selectEl, trigger) {
         g.labelEl.hidden = !g.items.some((btn) => !btn.hidden);
       }
       emptyEl.hidden = visibleCount > 0;
+      listEl.scrollTop = 0;
       setActiveOption(popup, 0);
     };
     searchInput.addEventListener('input', applyFilter);
