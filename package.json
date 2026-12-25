@@ -1,0 +1,93 @@
+{
+  "name": "kalem-defter",
+  "version": "2.0.0",
+  "description": "Açık kaynak ve sistem fontlarını destekleyen, çevrimdışı çalışan yerel Markdown günlük ve metin editörü",
+  "license": "MIT",
+  "author": "zam256",
+  "homepage": "https://github.com/zam256/kalem-defter",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/zam256/kalem-defter.git"
+  },
+  "type": "module",
+  "main": "electron/main.mjs",
+  "scripts": {
+    "start": "electron .",
+    "test": "node scripts/smoke-test.mjs",
+    "test:electron": "KALEM_SMOKE_TEST=1 electron .",
+    "build": "electron-builder --publish never",
+    "build:dir": "electron-builder --dir --publish never",
+    "build:linux": "electron-builder --linux --publish never",
+    "build:win": "electron-builder --win --publish never",
+    "build:mac": "electron-builder --mac --publish never"
+  },
+  "build": {
+    "appId": "com.zam256.kalem-defter",
+    "productName": "Kalem & Defter",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "lib/**/*",
+      "public/**/*",
+      "package.json",
+      "LICENSE"
+    ],
+    "linux": {
+      "target": [
+        "AppImage",
+        "deb"
+      ],
+      "category": "Office",
+      "icon": "public/icon.png",
+      "maintainer": "zam256",
+      "desktop": {
+        "entry": {
+          "Name": "Kalem & Defter",
+          "Comment": "Yerel Markdown günlük ve metin editörü",
+          "StartupWMClass": "kalem-defter"
+        }
+      }
+    },
+    "win": {
+      "target": [
+        "nsis",
+        "portable"
+      ],
+      "icon": "public/icon.png"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true
+    },
+    "mac": {
+      "target": [
+        "dmg",
+        "zip"
+      ],
+      "category": "public.app-category.productivity",
+      "icon": "public/icon.png"
+    }
+  },
+  "dependencies": {
+    "@fontsource/dm-sans": "^5.2.0",
+    "@fontsource/geist-mono": "^5.3.1",
+    "@fontsource/ibm-plex-sans": "^5.2.0",
+    "@fontsource/jetbrains-mono": "^5.2.0",
+    "@fontsource/lexend": "^5.2.0",
+    "@fontsource/lora": "^5.2.0",
+    "@fontsource/montserrat": "^5.2.0",
+    "@fontsource/plus-jakarta-sans": "^5.2.0",
+    "@fontsource/space-grotesk": "^5.2.0",
+    "@fontsource/space-mono": "^5.2.0",
+    "@fontsource/syne": "^5.2.0",
+    "archiver": "^7.0.1",
+    "docx": "^9.5.1",
+    "gray-matter": "^4.0.3"
+  },
+  "devDependencies": {
+    "electron": "^45.8.2",
+    "electron-builder": "^26.18.0"
+  }
+}

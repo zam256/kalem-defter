@@ -1,0 +1,17 @@
+{
+  "name": "Kalem & Defter",
+  "short_name": "Kalem & Defter",
+  "description": "Açık kaynak ve sistem fontlarını destekleyen yerel Markdown günlük ve metin editörü",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FAF5E6",
+  "theme_color": "#FAF5E6",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

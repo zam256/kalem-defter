@@ -1,0 +1,540 @@
+import fsSync from 'node:fs';
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import {
+  BrowserWindow,
+  Menu,
+  app,
+  dialog,
+  ipcMain,
+  protocol,
+  session,
+  shell,
+} from 'electron';
+import { createBackend } from '../lib/backend.mjs';
+import { sanitizeSegment } from '../lib/vault.mjs';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const APP_ROOT = path.resolve(__dirname, '..');
+const PUBLIC_DIR = path.join(APP_ROOT, 'public');
+const IS_SMOKE_TEST = process.env.KALEM_SMOKE_TEST === '1';
+
+const APP_ORIGIN = 'app://kalem-defter';
+const DEFAULT_WINDOW = { width: 1360, height: 860 };
+
+app.setName('kalem-defter');
+if (typeof app.setDesktopName === 'function') {
+  app.setDesktopName('kalem-defter.desktop');
+}
+
+// Özel portsuz protokol (standart + güvenli + fetch API destekli)
+protocol.registerSchemesAsPrivileged([
+  {
+    scheme: 'app',
+    privileges: {
+      standard: true,
+      secure: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true,
+    },
+  },
+]);
+
+let backend = null;
+
+function resolveConfigFile() {
+  if (process.env.EDITOR_CONFIG_FILE) {
+    return process.env.EDITOR_CONFIG_FILE;
+  }
+  const localDevConfig = path.join(APP_ROOT, '.editor-config.json');
+  if (!app.isPackaged && fsSync.existsSync(localDevConfig)) {
+    return localDevConfig;
+  }
+  return path.join(app.getPath('userData'), 'editor-config.json');
+}
+
+function initBackend() {
+  backend = createBackend({
+    configFile: resolveConfigFile(),
+    defaultVaultRoot: path.join(app.getPath('documents'), 'Kalem-Defter'),
+    publicDir: PUBLIC_DIR,
+    nodeModulesDir: path.join(APP_ROOT, 'node_modules'),
+  });
+}
+
+let mainWindow = null;
+let allowWindowClose = false;
+let flushInFlight = false;
+let flushTimer = null;
+
+function windowStatePath() {
+  return path.join(app.getPath('userData'), 'window-state.json');
+}
+
+async function loadWindowState() {
+  try {
+    const raw = await fs.readFile(windowStatePath(), 'utf8');
+    const parsed = JSON.parse(raw);
+    const width = Math.max(920, Number(parsed.width) || DEFAULT_WINDOW.width);
+    const height = Math.max(620, Number(parsed.height) || DEFAULT_WINDOW.height);
+    const state = { width, height, isMaximized: Boolean(parsed.isMaximized) };
+    if (Number.isFinite(parsed.x) && Number.isFinite(parsed.y)) {
+      state.x = parsed.x;
+      state.y = parsed.y;
+    }
+    return state;
+  } catch {
+    return { ...DEFAULT_WINDOW, isMaximized: false };
+  }
+}
+
+async function saveWindowState(win) {
+  if (!win || win.isDestroyed()) return;
+  try {
+    const isMaximized = win.isMaximized();
+    const bounds = isMaximized ? win.getNormalBounds() : win.getBounds();
+    await fs.mkdir(app.getPath('userData'), { recursive: true });
+    await fs.writeFile(
+      windowStatePath(),
+      JSON.stringify({ ...bounds, isMaximized }, null, 2),
+      'utf8'
+    );
+  } catch {
+    // sessizce yok say
+  }
+}
+
+function getExportFilters(filename) {
+  const ext = path.extname(filename).toLowerCase();
+  if (ext === '.md') return [{ name: 'Markdown Dosyası', extensions: ['md'] }];
+  if (ext === '.docx') return [{ name: 'Word Belgesi (A4)', extensions: ['docx'] }];
+  if (ext === '.zip') return [{ name: 'ZIP Arşivi', extensions: ['zip'] }];
+  if (ext === '.pdf') return [{ name: 'PDF Belgesi (A4)', extensions: ['pdf'] }];
+  return [{ name: 'Tüm Dosyalar', extensions: ['*'] }];
+}
+
+function registerIpcHandlers() {
+  ipcMain.handle('api:request', (_event, payload) => {
+    return backend.handleApiRequest(payload || {});
+  });
+
+  ipcMain.handle('api:export', async (event, payload = {}) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+    const { kind, path: targetPath = '' } = payload;
+
+    let result;
+    if (kind === 'doc-md') result = await backend.exportMarkdown(targetPath);
+    else if (kind === 'doc-docx') result = await backend.exportDocx(targetPath);
+    else if (kind === 'folder-docx') result = await backend.exportFolderDocxBuffer(targetPath);
+    else if (kind === 'folder-zip') result = await backend.exportFolderZipBuffer(targetPath);
+    else throw new Error('Geçersiz dışa aktarma türü');
+
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      title: 'Dışa Aktar',
+      defaultPath: path.join(app.getPath('documents'), result.filename),
+      filters: getExportFilters(result.filename),
+    });
+    if (canceled || !filePath) return { canceled: true };
+
+    await fs.writeFile(filePath, result.buffer);
+    return { canceled: false, filePath, filename: path.basename(filePath) };
+  });
+
+  ipcMain.handle('app:export-pdf', async (event, payload = {}) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+    const baseName = sanitizeSegment(payload?.suggestedName || 'yazi');
+    const defaultFilename = `${baseName}.pdf`;
+    const { canceled, filePath } = await dialog.showSaveDialog(win, {
+      title: 'PDF Olarak Kaydet (A4)',
+      defaultPath: path.join(app.getPath('documents'), defaultFilename),
+      filters: getExportFilters(defaultFilename),
+    });
+    if (canceled || !filePath) return { canceled: true };
+
+    const pdfBuf = await win.webContents.printToPDF({
+      preferCSSPageSize: true,
+      printBackground: true,
+      pageSize: 'A4',
+    });
+    await fs.writeFile(filePath, pdfBuf);
+    return { canceled: false, filePath, filename: path.basename(filePath) };
+  });
+
+  ipcMain.handle('app:print', (event) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+    return new Promise((resolve) => {
+      win.webContents.print({ silent: false, printBackground: true }, (success, failureReason) => {
+        resolve({ success, failureReason });
+      });
+    });
+  });
+
+  ipcMain.handle('dialog:pick-vault-folder', async (event, payload = {}) => {
+    const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
+    const { canceled, filePaths } = await dialog.showOpenDialog(win, {
+      title: 'Yazı Arşivi Klasörü Seç',
+      defaultPath: payload?.defaultPath || undefined,
+      properties: ['openDirectory', 'createDirectory'],
+    });
+    if (canceled || !filePaths?.length) return { canceled: true, path: '' };
+    return { canceled: false, path: filePaths[0] };
+  });
+
+  ipcMain.on('app:flush-done', () => {
+    if (!flushInFlight) return;
+    flushInFlight = false;
+    clearTimeout(flushTimer);
+    flushTimer = null;
+    finishClose();
+  });
+}
+
+async function finishClose() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  await saveWindowState(mainWindow);
+  allowWindowClose = true;
+  mainWindow.close();
+}
+
+function attachContextMenu(win) {
+  win.webContents.on('context-menu', (_event, params) => {
+    const template = [];
+
+    if (params.misspelledWord && params.dictionarySuggestions?.length) {
+      for (const suggestion of params.dictionarySuggestions.slice(0, 5)) {
+        template.push({
+          label: suggestion,
+          click: () => win.webContents.replaceMisspelling(suggestion),
+        });
+      }
+      template.push({ type: 'separator' });
+    }
+
+    if (params.isEditable) {
+      template.push(
+        { label: 'Geri Al', role: 'undo', enabled: params.editFlags.canUndo },
+        { label: 'Yinele', role: 'redo', enabled: params.editFlags.canRedo },
+        { type: 'separator' },
+        { label: 'Kes', role: 'cut', enabled: params.editFlags.canCut },
+        { label: 'Kopyala', role: 'copy', enabled: params.editFlags.canCopy },
+        { label: 'Yapıştır', role: 'paste', enabled: params.editFlags.canPaste },
+        { label: 'Düz Metin Olarak Yapıştır', role: 'pasteAndMatchStyle', enabled: params.editFlags.canPaste },
+        { type: 'separator' },
+        { label: 'Tümünü Seç', role: 'selectAll', enabled: params.editFlags.canSelectAll }
+      );
+    } else if (params.selectionText?.trim()) {
+      template.push(
+        { label: 'Kopyala', role: 'copy' },
+        { type: 'separator' },
+        { label: 'Tümünü Seç', role: 'selectAll' }
+      );
+    }
+
+    if (template.length > 0) {
+      Menu.buildFromTemplate(template).popup({ window: win });
+    }
+  });
+}
+
+async function runSmokeTest(win) {
+  const pageErrors = [];
+  win.webContents.on('console-message', (_e, level, message) => {
+    if (level >= 3) pageErrors.push(message);
+  });
+  win.webContents.on('render-process-gone', (_e, details) => {
+    pageErrors.push(`render-process-gone: ${details.reason}`);
+  });
+
+  try {
+    const waitReady = await win.webContents.executeJavaScript(`
+      new Promise((resolve) => {
+        const start = Date.now();
+        const tick = () => {
+          if (window.__kalemReady) return resolve(true);
+          if (Date.now() - start > 12000) return resolve(false);
+          setTimeout(tick, 50);
+        };
+        tick();
+      })
+    `);
+
+    const report = await win.webContents.executeJavaScript(`
+      (async () => {
+        if (document.fonts && document.fonts.ready) {
+          await document.fonts.ready;
+        }
+        const fontSelect = document.getElementById('fontSelect');
+        const options = fontSelect ? Array.from(fontSelect.options).map((o) => o.value) : [];
+        const loadedFonts = document.fonts
+          ? Array.from(document.fonts).filter((f) => f.status === 'loaded').map((f) => f.family.replace(/["']/g, ''))
+          : [];
+        const bgApp = getComputedStyle(document.documentElement).getPropertyValue('--bg-app').trim();
+        const configRes = await window.desktopApi.request('/api/config');
+        const bundledFonts = Array.isArray(configRes?.data?.fonts) ? configRes.data.fonts : [];
+        const sysFontsRes = await window.desktopApi.request('/api/system-fonts');
+        const treeRes = await window.desktopApi.request('/api/tree');
+        const joplinIds = [
+          'folderTree',
+          'contextMenu',
+          'foldersSectionHeader',
+          'moveItemModal',
+          'sidebarResizer',
+          'confirmModal',
+          'customSelectPopup',
+          'blockHandle',
+          'tabSettingsFolders',
+          'btnAlignPageScope',
+        ];
+        const missingJoplinIds = joplinIds.filter((id) => !document.getElementById(id));
+        const noteListRemoved = !document.getElementById('noteListPane');
+        const calendarRemoved = !document.getElementById('miniCalendar');
+        const blocksFeatureRemoved = !document.getElementById('slashMenu') && !document.getElementById('tabSettingsBlocks');
+        const hasNoteCountField = Array.isArray(treeRes?.data?.tree) && treeRes.data.tree.every((n) => n.type !== 'folder' || typeof n.noteCount === 'number');
+        const customSelectCount = document.querySelectorAll('.cs-wrap .cs-trigger').length;
+        const alignBtnExists = Boolean(document.querySelector('[data-align="center"]'));
+        const dock = document.getElementById('docMetaDock');
+        const stage = document.getElementById('workspaceStage');
+        const prevDockAttr = stage?.getAttribute('data-dock');
+        const prevDockHidden = dock?.hidden;
+        if (stage && dock) {
+          stage.setAttribute('data-dock', 'vertical');
+          dock.hidden = false;
+        }
+        const dockOverflowX = dock ? dock.scrollWidth - dock.clientWidth : 0;
+        if (stage && dock) {
+          if (prevDockAttr) stage.setAttribute('data-dock', prevDockAttr);
+          dock.hidden = Boolean(prevDockHidden);
+        }
+        const probeLink = document.createElement('a');
+        probeLink.className = 'wiki-link';
+        probeLink.textContent = 'Test';
+        document.getElementById('editorSurface')?.appendChild(probeLink);
+        const wikiStyle = getComputedStyle(probeLink);
+        const wikiBg = wikiStyle.backgroundColor;
+        const wikiColor = wikiStyle.color;
+        const wikiPad = wikiStyle.paddingLeft;
+        const wikiBorder = wikiStyle.borderBottomWidth;
+        probeLink.remove();
+        const wikiLinkPlainBlue =
+          (wikiBg === 'rgba(0, 0, 0, 0)' || wikiBg === 'transparent') &&
+          wikiPad === '0px' &&
+          wikiBorder === '0px';
+        return {
+          isDesktop: Boolean(window.desktopApi?.isDesktop),
+          kalemReady: Boolean(window.__kalemReady),
+          fontCount: options.length,
+          bundledCount: bundledFonts.length,
+          hasLora: options.includes('Lora'),
+          hasInter: bundledFonts.includes('Inter'),
+          loraLoaded: loadedFonts.some((f) => f.toLowerCase().includes('lora')),
+          ibmPlexLoaded: loadedFonts.some((f) => f.toLowerCase().includes('ibm plex')),
+          systemFontsOk: Boolean(sysFontsRes?.ok && Array.isArray(sysFontsRes.data?.systemFonts)),
+          systemFontsCount: Array.isArray(sysFontsRes?.data?.systemFonts) ? sysFontsRes.data.systemFonts.length : 0,
+          loadedFontsCount: new Set(loadedFonts).size,
+          bgApp,
+          treeOk: Boolean(treeRes?.ok),
+          foldersCount: Array.isArray(treeRes?.data?.folders) ? treeRes.data.folders.length : 0,
+          missingJoplinIds,
+          noteListRemoved,
+          calendarRemoved,
+          blocksFeatureRemoved,
+          wikiLinkPlainBlue,
+          wikiColor,
+          customSelectCount,
+          alignBtnExists,
+          dockOverflowX,
+          hasNoteCountField,
+        };
+      })()
+    `);
+
+    const finalReport = { ...report, waitReady, pageErrors };
+    const passed =
+      waitReady &&
+      report.isDesktop &&
+      report.kalemReady &&
+      report.fontCount >= 11 &&
+      report.bundledCount >= 11 &&
+      report.hasLora &&
+      !report.hasInter &&
+      report.loraLoaded &&
+      report.systemFontsOk &&
+      report.treeOk &&
+      Array.isArray(report.missingJoplinIds) &&
+      report.missingJoplinIds.length === 0 &&
+      report.noteListRemoved &&
+      report.calendarRemoved &&
+      report.blocksFeatureRemoved &&
+      report.wikiLinkPlainBlue &&
+      report.customSelectCount >= 3 &&
+      report.alignBtnExists &&
+      report.dockOverflowX <= 1 &&
+      report.hasNoteCountField &&
+      pageErrors.length === 0;
+
+    if (passed) {
+      console.log('ELECTRON_SMOKE_OK', JSON.stringify(finalReport));
+      app.exit(0);
+    } else {
+      console.error('ELECTRON_SMOKE_FAIL', JSON.stringify(finalReport));
+      app.exit(1);
+    }
+  } catch (err) {
+    console.error('ELECTRON_SMOKE_FAIL', err);
+    app.exit(1);
+  }
+}
+
+async function createWindow() {
+  const cfg = await backend.ensureInitialized();
+  const winState = IS_SMOKE_TEST ? { ...DEFAULT_WINDOW, isMaximized: false } : await loadWindowState();
+  const bg = cfg.theme === 'dark' ? '#1F1710' : '#FAF5E6';
+
+  const win = new BrowserWindow({
+    width: winState.width,
+    height: winState.height,
+    x: winState.x,
+    y: winState.y,
+    minWidth: 920,
+    minHeight: 620,
+    title: 'Kalem & Defter',
+    icon: path.join(PUBLIC_DIR, 'icon.png'),
+    backgroundColor: bg,
+    autoHideMenuBar: true,
+    show: false,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.cjs'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+      spellcheck: true,
+    },
+  });
+
+  mainWindow = win;
+  attachContextMenu(win);
+
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (/^https?:/i.test(url)) {
+      shell.openExternal(url).catch(() => {});
+    }
+    return { action: 'deny' };
+  });
+
+  win.webContents.on('will-navigate', (event, url) => {
+    if (!url.startsWith(APP_ORIGIN)) {
+      event.preventDefault();
+      if (/^https?:/i.test(url)) {
+        shell.openExternal(url).catch(() => {});
+      }
+    }
+  });
+
+  win.on('close', (event) => {
+    if (allowWindowClose || IS_SMOKE_TEST) return;
+    event.preventDefault();
+    if (flushInFlight) return;
+    flushInFlight = true;
+    try {
+      win.webContents.send('app:flush-before-close');
+      flushTimer = setTimeout(() => {
+        if (!flushInFlight) return;
+        flushInFlight = false;
+        finishClose();
+      }, 2500);
+    } catch {
+      flushInFlight = false;
+      finishClose();
+    }
+  });
+
+  win.on('closed', () => {
+    if (mainWindow === win) mainWindow = null;
+  });
+
+  if (!IS_SMOKE_TEST) {
+    win.once('ready-to-show', () => {
+      if (winState.isMaximized) win.maximize();
+      win.show();
+    });
+  } else {
+    win.webContents.once('did-finish-load', () => {
+      runSmokeTest(win);
+    });
+  }
+
+  await win.loadURL(`${APP_ORIGIN}/`);
+}
+
+function registerAppProtocol() {
+  protocol.handle('app', async (request) => {
+    try {
+      const reqUrl = new URL(request.url);
+      const resolved = await backend.resolveStaticAsset(reqUrl.pathname);
+      if (resolved.status !== 200) {
+        return new Response(resolved.error || 'Bulunamadı', {
+          status: resolved.status,
+          headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+      }
+      const data = await fs.readFile(resolved.filePath);
+      return new Response(data, {
+        status: 200,
+        headers: {
+          'Content-Type': resolved.mimeType,
+          'Cache-Control': resolved.cacheControl || 'no-cache',
+        },
+      });
+    } catch (err) {
+      console.error('[app://]', err);
+      return new Response('Sunucu hatası', {
+        status: 500,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      });
+    }
+  });
+}
+
+const gotLock = IS_SMOKE_TEST ? true : app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+    }
+  });
+
+  app.whenReady().then(async () => {
+    Menu.setApplicationMenu(null);
+    try {
+      session.defaultSession.setSpellCheckerLanguages(['tr', 'en-US']);
+    } catch {
+      // desteklenmiyorsa sessizce devam et
+    }
+    session.defaultSession.setPermissionCheckHandler((_wc, permission, requestingOrigin) => {
+      if (permission === 'local-fonts') {
+        return typeof requestingOrigin === 'string' && requestingOrigin.startsWith(APP_ORIGIN);
+      }
+      return false;
+    });
+    session.defaultSession.setPermissionRequestHandler((wc, permission, callback) => {
+      const url = wc?.getURL?.() || '';
+      if (permission === 'local-fonts' && url.startsWith(APP_ORIGIN)) {
+        return callback(true);
+      }
+      return callback(false);
+    });
+    initBackend();
+    registerAppProtocol();
+    registerIpcHandlers();
+    await createWindow();
+  });
+
+  app.on('window-all-closed', () => {
+    app.quit();
+  });
+}

@@ -1,0 +1,9 @@
+node_modules/
+dist/
+out/
+.env
+.env.*
+.DS_Store
+*.log
+# Kişisel kullanıcı ayarları (makineye özel)
+.editor-config.json

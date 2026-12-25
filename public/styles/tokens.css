@@ -1,0 +1,166 @@
+/* ============================================================================
+   Kalem & Defter — Marka Renk Paleti & Çevrimdışı Tipografi Tanımları
+   Palet: Açık Sıcak Kehribar (#F9E6A8 / #F2A900 / #CC6F00 / #4D2A00)
+          + Petrol Mavisi soğuk kontrast (#1F5E6B / #E8F3F5)
+   Kural: Düz #FFFFFF / #000000 ve Inter fontu kullanılmaz.
+   ============================================================================ */
+
+/* --- Açık Kaynak Yerleşik Font Kataloğu (@fontsource, SIL OFL 1.1, çevrimdışı) --- */
+/* ÖNEMLİ: CSS standardı gereği @import kuralları @font-face'den ÖNCE gelmelidir. */
+@import url("/vendor/fonts/lora/400.css");
+@import url("/vendor/fonts/lora/400-italic.css");
+@import url("/vendor/fonts/lora/600.css");
+@import url("/vendor/fonts/lora/700.css");
+@import url("/vendor/fonts/lora/700-italic.css");
+
+@import url("/vendor/fonts/ibm-plex-sans/300.css");
+@import url("/vendor/fonts/ibm-plex-sans/300-italic.css");
+@import url("/vendor/fonts/ibm-plex-sans/400.css");
+@import url("/vendor/fonts/ibm-plex-sans/400-italic.css");
+@import url("/vendor/fonts/ibm-plex-sans/500.css");
+@import url("/vendor/fonts/ibm-plex-sans/600.css");
+@import url("/vendor/fonts/ibm-plex-sans/700.css");
+@import url("/vendor/fonts/ibm-plex-sans/700-italic.css");
+
+@import url("/vendor/fonts/plus-jakarta-sans/300.css");
+@import url("/vendor/fonts/plus-jakarta-sans/300-italic.css");
+@import url("/vendor/fonts/plus-jakarta-sans/400.css");
+@import url("/vendor/fonts/plus-jakarta-sans/400-italic.css");
+@import url("/vendor/fonts/plus-jakarta-sans/500.css");
+@import url("/vendor/fonts/plus-jakarta-sans/600.css");
+@import url("/vendor/fonts/plus-jakarta-sans/700.css");
+@import url("/vendor/fonts/plus-jakarta-sans/700-italic.css");
+
+@import url("/vendor/fonts/lexend/300.css");
+@import url("/vendor/fonts/lexend/400.css");
+@import url("/vendor/fonts/lexend/500.css");
+@import url("/vendor/fonts/lexend/700.css");
+
+@import url("/vendor/fonts/dm-sans/300.css");
+@import url("/vendor/fonts/dm-sans/300-italic.css");
+@import url("/vendor/fonts/dm-sans/400.css");
+@import url("/vendor/fonts/dm-sans/400-italic.css");
+@import url("/vendor/fonts/dm-sans/500.css");
+@import url("/vendor/fonts/dm-sans/700.css");
+@import url("/vendor/fonts/dm-sans/700-italic.css");
+
+@import url("/vendor/fonts/space-grotesk/300.css");
+@import url("/vendor/fonts/space-grotesk/400.css");
+@import url("/vendor/fonts/space-grotesk/500.css");
+@import url("/vendor/fonts/space-grotesk/700.css");
+
+@import url("/vendor/fonts/montserrat/300.css");
+@import url("/vendor/fonts/montserrat/300-italic.css");
+@import url("/vendor/fonts/montserrat/400.css");
+@import url("/vendor/fonts/montserrat/400-italic.css");
+@import url("/vendor/fonts/montserrat/700.css");
+@import url("/vendor/fonts/montserrat/700-italic.css");
+
+@import url("/vendor/fonts/syne/400.css");
+@import url("/vendor/fonts/syne/600.css");
+@import url("/vendor/fonts/syne/700.css");
+
+@import url("/vendor/fonts/jetbrains-mono/300.css");
+@import url("/vendor/fonts/jetbrains-mono/400.css");
+@import url("/vendor/fonts/jetbrains-mono/400-italic.css");
+@import url("/vendor/fonts/jetbrains-mono/500.css");
+@import url("/vendor/fonts/jetbrains-mono/700.css");
+@import url("/vendor/fonts/jetbrains-mono/700-italic.css");
+
+@import url("/vendor/fonts/geist-mono/300.css");
+@import url("/vendor/fonts/geist-mono/400.css");
+@import url("/vendor/fonts/geist-mono/400-italic.css");
+@import url("/vendor/fonts/geist-mono/700.css");
+@import url("/vendor/fonts/geist-mono/700-italic.css");
+
+@import url("/vendor/fonts/space-mono/400.css");
+@import url("/vendor/fonts/space-mono/400-italic.css");
+@import url("/vendor/fonts/space-mono/700.css");
+@import url("/vendor/fonts/space-mono/700-italic.css");
+
+/* --- Açık Ton (Varsayılan Marka Teması) --- */
+:root,
+[data-theme="light"] {
+  --bg-app: #FAF5E6;
+  --bg-paper: #FDFBF4;
+  --bg-sidebar: #F6EED8;
+  --bg-surface: #F9E6A8;
+  --bg-surface-soft: rgba(249, 230, 168, 0.45);
+  --bg-hover: rgba(204, 111, 0, 0.10);
+  --bg-active: rgba(242, 169, 0, 0.24);
+  --bg-code: #F2E8CF;
+  --bg-quote: rgba(249, 230, 168, 0.28);
+  --bg-highlight: #F9E6A8;
+  --text-highlight: #4D2A00;
+  --bg-overlay: rgba(77, 42, 0, 0.26);
+
+  --text-primary: #4D2A00;
+  --text-heading: #3E2100;
+  --text-secondary: #765028;
+  --text-muted: #8C6A44;
+  --text-light-weight: #6B4924;
+  --text-on-accent: #FDFBF4;
+  --text-on-amber: #4D2A00;
+
+  --accent-amber: #F2A900;
+  --accent-copper: #CC6F00;
+  --accent-copper-text: #A35400;
+  --accent-teal: #1F5E6B;
+  --accent-teal-soft: #E8F3F5;
+
+  --border-subtle: rgba(77, 42, 0, 0.11);
+  --border-default: rgba(77, 42, 0, 0.18);
+  --border-strong: rgba(204, 111, 0, 0.42);
+  --shadow-paper: 0 2px 20px rgba(77, 42, 0, 0.05), 0 1px 3px rgba(77, 42, 0, 0.04);
+  --shadow-float: 0 10px 28px rgba(77, 42, 0, 0.16), 0 2px 6px rgba(77, 42, 0, 0.08);
+
+  --font-ui: "IBM Plex Sans", sans-serif;
+  --font-heading-ui: "Plus Jakarta Sans", "IBM Plex Sans", sans-serif;
+  --font-mono: "JetBrains Mono", monospace;
+  --editor-font: "Lora", Georgia, serif;
+  --editor-font-size: 18px;
+  --editor-line-height: 1.75;
+  --editor-max-width: 760px;
+
+  --grid-dot: rgba(77, 42, 0, 0.055);
+  color-scheme: light;
+}
+
+/* --- Koyu Ton (Sıcak Espresso + Açık Petrol Mavisi) --- */
+[data-theme="dark"] {
+  --bg-app: #1F1710;
+  --bg-paper: #261C12;
+  --bg-sidebar: #1A130C;
+  --bg-surface: #33261A;
+  --bg-surface-soft: rgba(51, 38, 26, 0.85);
+  --bg-hover: rgba(242, 169, 0, 0.12);
+  --bg-active: rgba(242, 169, 0, 0.22);
+  --bg-code: #33261A;
+  --bg-quote: rgba(51, 38, 26, 0.65);
+  --bg-highlight: rgba(242, 169, 0, 0.30);
+  --text-highlight: #FDFBF4;
+  --bg-overlay: rgba(15, 10, 6, 0.65);
+
+  --text-primary: #F6EBCB;
+  --text-heading: #FDFBF4;
+  --text-secondary: #D4C29A;
+  --text-muted: #A9956E;
+  --text-light-weight: #E2D3AD;
+  --text-on-accent: #1F1710;
+  --text-on-amber: #1F1710;
+
+  --accent-amber: #F2A900;
+  --accent-copper: #F2A900;
+  --accent-copper-text: #F9C64A;
+  --accent-teal: #5FA8B8;
+  --accent-teal-soft: #123A43;
+
+  --border-subtle: rgba(246, 235, 203, 0.09);
+  --border-default: rgba(246, 235, 203, 0.16);
+  --border-strong: rgba(242, 169, 0, 0.45);
+  --shadow-paper: 0 2px 24px rgba(10, 7, 4, 0.35);
+  --shadow-float: 0 12px 32px rgba(10, 7, 4, 0.55);
+
+  --grid-dot: rgba(246, 235, 203, 0.04);
+  color-scheme: dark;
+}

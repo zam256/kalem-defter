@@ -1,0 +1,842 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="light">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Kalem &amp; Defter — Günlük ve Metin Editörü</title>
+  <meta name="theme-color" content="#FAF5E6">
+  <link rel="icon" type="image/svg+xml" href="/icon.svg">
+  <link rel="stylesheet" href="/styles/tokens.css">
+  <link rel="stylesheet" href="/styles/app.css">
+</head>
+<body>
+  <div class="app-shell" id="appShell">
+    <!-- Sol Kenar Çubuğu -->
+    <aside class="sidebar" id="sidebar" aria-label="Klasörler ve Günlük">
+      <div class="sidebar-brand">
+        <div class="brand-mark">
+          <img src="/icon.svg" alt="" width="26" height="26">
+          <span class="brand-name">Kalem &amp; Defter</span>
+        </div>
+        <div class="brand-actions">
+          <button class="icon-btn" id="btnThemeToggle" title="Açık / Koyu Tema" aria-label="Tema değiştir">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="themeIcon"></svg>
+          </button>
+          <button class="icon-btn" id="btnSettings" title="Ayarlar" aria-label="Ayarlar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-quick">
+        <button class="btn-primary-journal" id="btnTodayJournal">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/>
+          </svg>
+          <span>Bugünün Günlüğü</span>
+        </button>
+        <div class="quick-dual-row">
+          <button class="quick-mini-btn" id="btnQuickCapture" title="Aklına geleni hemen yakala (Ctrl+Shift+N)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
+            </svg>
+            <span>Yakala</span>
+          </button>
+          <button class="quick-mini-btn" id="btnOpenInbox" title="Sınıflandırılmamış notlar">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>
+            </svg>
+            <span>Gelen</span>
+            <span class="badge-count" id="inboxCountBadge" hidden>0</span>
+          </button>
+        </div>
+        <button class="sidebar-search-btn" id="btnQuickSearch">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+          </svg>
+          <span>Ara veya geç...</span>
+          <kbd>Ctrl+K</kbd>
+        </button>
+      </div>
+
+      <!-- Modüler Klasör Ağacı ve Etiketler -->
+      <div class="sidebar-scroll" id="sidebarScroll">
+        <div class="section-header is-collapsible" id="foldersSectionHeader" role="button" tabindex="0" aria-expanded="true" title="Klasörler (köke taşımak için buraya bırak)">
+          <span class="section-header-title">
+            <svg class="section-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            <span>Klasörler</span>
+          </span>
+          <div class="section-header-actions">
+            <button type="button" class="mini-action-btn" id="btnNewDoc" title="Yeni Yazı (Şablonlu)">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/>
+              </svg>
+            </button>
+            <button type="button" class="mini-action-btn" id="btnNewFolder" title="Yeni Klasör / Not Defteri">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/><line x1="12" y1="11" x2="12" y2="17"/><line x1="9" y1="14" x2="15" y2="14"/>
+              </svg>
+            </button>
+          </div>
+        </div>
+        <div class="tree-list" id="folderTree" role="tree" aria-label="Klasörler"></div>
+
+        <div class="section-header is-collapsible" id="tagsHeader" role="button" tabindex="0" aria-expanded="true" hidden>
+          <span class="section-header-title">
+            <svg class="section-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="6 9 12 15 18 9"/></svg>
+            <span>Etiketler</span>
+          </span>
+        </div>
+        <div class="tag-cloud" id="tagCloud"></div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="footer-link-btn" id="btnTrash">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/>
+          </svg>
+          <span>Çöp Kutusu</span>
+          <span class="badge-count" id="trashCountBadge" hidden>0</span>
+        </button>
+        <button class="footer-link-btn" id="btnTemplates">
+          <span>Şablonlar</span>
+        </button>
+      </div>
+    </aside>
+
+    <div class="pane-resizer" id="sidebarResizer" role="separator" aria-orientation="vertical" aria-label="Kenar çubuğu genişliğini ayarla"></div>
+
+    <!-- Ana Çalışma Alanı -->
+    <main class="main-area">
+      <!-- Üst Biçimlendirme Çubuğu -->
+      <header class="topbar" id="topbar">
+        <button class="icon-btn" id="btnToggleSidebar" title="Kenar çubuğunu aç/kapat" aria-label="Kenar çubuğu">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="9" y1="3" x2="9" y2="21"/>
+          </svg>
+        </button>
+
+        <div class="toolbar-sep"></div>
+
+        <div class="toolbar-group">
+          <select class="tb-select" id="fontSelect" data-searchable="true" data-search-placeholder="Font ara..." title="Yazı tipi (seçili metne veya tüm belgeye uygula)">
+            <option value="Lora">Lora</option>
+          </select>
+          <div class="tb-size-wrap" title="Yazı boyutu">
+            <button id="btnFontDec" aria-label="Küçült">−</button>
+            <span class="tb-size-val" id="fontSizeVal">18</span>
+            <button id="btnFontInc" aria-label="Büyüt">+</button>
+          </div>
+        </div>
+
+        <div class="toolbar-sep"></div>
+
+        <div class="toolbar-group" aria-label="Metin biçimlendirme">
+          <button class="tb-btn light-label" data-fmt="light" title="İnce (Ctrl+Shift+L)">İnce</button>
+          <button class="tb-btn bold-label" data-fmt="bold" title="Kalın (Ctrl+B)">B</button>
+          <button class="tb-btn italic-label" data-fmt="italic" title="İtalik (Ctrl+I)">I</button>
+          <button class="tb-btn bi-label" data-fmt="boldItalic" title="Kalın İtalik (Ctrl+Shift+B)">BI</button>
+          <button class="tb-btn" data-fmt="underline" title="Altı çizili (Ctrl+U)"><u>U</u></button>
+          <button class="tb-btn" data-fmt="strike" title="Üstü çizili"><s>S</s></button>
+          <button class="tb-btn highlight-btn" data-fmt="highlight" title="Altın Kehribar vurgu (Ctrl+Shift+H)">Vurgu</button>
+        </div>
+
+        <div class="toolbar-sep"></div>
+
+        <div class="toolbar-group" aria-label="Bloklar">
+          <select class="tb-select" id="blockSelect" title="Paragraf veya başlık stili" style="max-width: 108px;">
+            <option value="p">Paragraf</option>
+            <option value="h1">Başlık 1</option>
+            <option value="h2">Başlık 2</option>
+            <option value="h3">Başlık 3</option>
+            <option value="blockquote">Alıntı</option>
+          </select>
+          <button class="tb-btn" data-insert="ul" title="Madde listesi">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><circle cx="4" cy="6" r="1"/><circle cx="4" cy="12" r="1"/><circle cx="4" cy="18" r="1"/></svg>
+          </button>
+          <button class="tb-btn" data-insert="task" title="Görev kutucuğu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 11 12 14 22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+          </button>
+          <button class="tb-btn" data-insert="hr" title="Yatay ayırıcı">―</button>
+        </div>
+
+        <div class="toolbar-sep"></div>
+
+        <div class="toolbar-group" aria-label="Hizalama">
+          <button class="tb-btn" data-align="left" title="Sola hizala">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="18" y2="18"/></svg>
+          </button>
+          <button class="tb-btn" data-align="center" title="Ortala">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="6" y1="12" x2="18" y2="12"/><line x1="4" y1="18" x2="20" y2="18"/></svg>
+          </button>
+          <button class="tb-btn" data-align="right" title="Sağa hizala">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="9" y1="12" x2="21" y2="12"/><line x1="6" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <button class="tb-btn" data-align="justify" title="İki yana yasla">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <button class="tb-btn align-scope-btn" id="btnAlignPageScope" type="button" title="Açıkken hizalama tüm sayfaya uygulanır">Sayfa</button>
+        </div>
+
+        <div class="topbar-spacer"></div>
+
+        <div class="mode-pill" role="group" aria-label="Görünüm modu">
+          <button id="btnModeWysiwyg" class="active" title="A4 kâğıt boyutunda yaz (210 × 297 mm)">A4 Yaz</button>
+          <button id="btnModeMarkdown" title="Ham Markdown kodu">MD</button>
+          <button id="btnModeRead" title="Ayarlanabilir okuma modu">Oku</button>
+        </div>
+
+        <div class="toolbar-group">
+          <button class="icon-btn" id="btnTypewriter" title="Daktilo kaydırma">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="3" y1="12" x2="21" y2="12"/><polyline points="7 8 3 12 7 16" opacity="0.5"/><line x1="7" y1="6" x2="17" y2="6" opacity="0.4"/><line x1="7" y1="18" x2="17" y2="18" opacity="0.4"/>
+            </svg>
+          </button>
+          <button class="icon-btn" id="btnZen" title="Odak (Zen) Modu (Ctrl+Shift+F)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 3h6v6"/><path d="M9 21H3v-6"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/>
+            </svg>
+          </button>
+          <button class="icon-btn" id="btnHistory" title="Sürüm Geçmişi">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/>
+            </svg>
+          </button>
+
+          <div class="dropdown-wrap">
+            <button class="tb-btn" id="btnExportMenu" title="Markdown, Word veya ZIP olarak dışa aktar" style="background: var(--bg-surface-soft); border: 1px solid var(--border-subtle); color: var(--accent-copper-text);">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+              <span>Dışa Aktar</span>
+            </button>
+            <div class="dropdown-menu" id="exportMenu" hidden>
+              <div class="dropdown-caption">Aktif Yazı</div>
+              <button data-export="doc-md">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
+                <span>Markdown olarak indir (.md)</span>
+              </button>
+              <button data-export="doc-docx">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="14" y2="17"/></svg>
+                <span>Word olarak indir (A4 .docx)</span>
+              </button>
+              <button data-export="doc-pdf">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15h6"/><path d="M9 11h2"/></svg>
+                <span>PDF olarak kaydet (A4 .pdf)</span>
+              </button>
+              <button data-export="doc-print">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                <span>A4 Yazdır</span>
+              </button>
+              <div class="dropdown-divider"></div>
+              <button data-export="save-as-template">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="3" y1="9" x2="21" y2="9"/><line x1="9" y1="21" x2="9" y2="9"/></svg>
+                <span>Bu Yazıyı Şablon Yap</span>
+              </button>
+              <div class="dropdown-divider"></div>
+              <div class="dropdown-caption">Bulunduğu Klasör</div>
+              <button data-export="folder-docx">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+                <span>Klasörü tek Word yap (.docx)</span>
+              </button>
+              <button data-export="folder-zip">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 8v13H3V8"/><path d="M1 3h22v5H1z"/><path d="M10 12h4"/></svg>
+                <span>Klasörü ZIP indir (.md)</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </header>
+
+      <!-- Okuma Modu Ayar Çubuğu (yalnızca Oku modunda görünür) -->
+      <div class="read-bar" id="readBar" hidden aria-label="Okuma ayarları">
+        <span class="read-bar-title">Okuma Modu</span>
+        <div class="read-bar-sep"></div>
+        <div class="read-group" id="readWidthGroup" role="group" aria-label="Okuma genişliği">
+          <button type="button" data-read-width="narrow">Dar</button>
+          <button type="button" data-read-width="medium" class="active">Orta</button>
+          <button type="button" data-read-width="wide">Geniş</button>
+          <button type="button" data-read-width="full">Tam</button>
+        </div>
+        <div class="read-bar-sep"></div>
+        <div class="tb-size-wrap" title="Okuma yazı boyutu (belgeyi değiştirmez)">
+          <button type="button" id="btnReadSizeDec" aria-label="Okuma boyutunu küçült">−</button>
+          <span class="tb-size-val" id="readSizeVal">20</span>
+          <button type="button" id="btnReadSizeInc" aria-label="Okuma boyutunu büyüt">+</button>
+        </div>
+        <select class="tb-select" id="readLineSelect" title="Satır aralığı" style="max-width: 118px;">
+          <option value="1.5">Sıkı (1.5)</option>
+          <option value="1.85">Dengeli (1.85)</option>
+          <option value="2.15">Ferah (2.15)</option>
+        </select>
+        <select class="tb-select" id="readFontSelect" data-searchable="true" data-search-placeholder="Font ara..." title="Geçici okuma yazı tipi" style="max-width: 156px;">
+          <option value="">Belge Fontu</option>
+        </select>
+        <div class="topbar-spacer"></div>
+        <button type="button" class="btn btn-secondary" id="btnReadPrint" style="padding:5px 10px; font-size:12px;">A4 Yazdır</button>
+        <button type="button" class="btn btn-accent" id="btnExitReadMode" style="padding:5px 12px; font-size:12px;">Yazmaya Dön (A4)</button>
+      </div>
+
+      <!-- Sayfa Dışı Belge Çubuğu (Yatay / Dikey) + Tertemiz A4 Kâğıt Alanı -->
+      <div class="workspace-stage" id="workspaceStage" data-dock="horizontal">
+        <aside class="meta-dock" id="docMetaDock" hidden aria-label="Belge özellikleri">
+          <div class="dock-field">
+            <div class="dock-field-head">
+              <span class="dock-field-label">Klasör</span>
+              <span class="inbox-pill-badge" id="inboxBadgeDock" hidden title="Sınıflandırılmak için klasör menüsünden hedef seç">Sınıflandır</span>
+            </div>
+            <label class="meta-pill" id="docFolderPill" title="Klasöre taşı">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+              <select id="docFolderSelect" aria-label="Belge klasörü"></select>
+            </label>
+          </div>
+
+          <div class="dock-field">
+            <span class="dock-field-label">Ruh Hali</span>
+            <label class="meta-pill" title="Ruh hali">
+              <select id="docMoodSelect" aria-label="Ruh hali">
+                <option value="">Ruh hali...</option>
+                <option value="Sakin">Sakin</option>
+                <option value="Mutlu">Mutlu</option>
+                <option value="Odaklı">Odaklı</option>
+                <option value="Düşünceli">Düşünceli</option>
+                <option value="Yorgun">Yorgun</option>
+                <option value="Endişeli">Endişeli</option>
+                <option value="İlhamlı">İlhamlı</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="dock-field dock-field-tags">
+            <span class="dock-field-label">Etiketler</span>
+            <div class="meta-tags" id="docTagsWrap">
+              <input type="text" class="tag-input" id="tagInput" placeholder="+ etiket ekle">
+            </div>
+          </div>
+
+          <div class="dock-field dock-backlinks" id="dockBacklinks" hidden>
+            <span class="dock-field-label">Bağlanan Notlar</span>
+            <div class="backlinks-wrap">
+              <button type="button" class="backlinks-trigger" id="btnBacklinksToggle">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+                <span id="backlinksCountText">Bağlantılar (0)</span>
+              </button>
+              <div class="backlinks-list" id="backlinksList" hidden></div>
+            </div>
+          </div>
+
+          <div class="dock-actions">
+            <span class="dock-field-label">Başlık &amp; Görünüm</span>
+            <div class="dock-action-row">
+              <button type="button" class="dock-icon-btn" id="btnToggleTitle" title="Sayfada başlığı göster / gizle" aria-label="Başlığı göster veya gizle">
+                <span style="font-family:'Lora',Georgia,serif; font-weight:700; font-size:13px; line-height:1;">H</span>
+              </button>
+              <button type="button" class="dock-icon-btn" id="btnQuickPrint" title="A4 Yazdır / PDF Kaydet (Ctrl+P)" aria-label="A4 Yazdır">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+              </button>
+              <button type="button" class="dock-icon-btn" id="btnToggleDockLayout" title="Dikey çubuğa geç" aria-label="Çubuk yönünü değiştir">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="dockLayoutIcon">
+                  <rect x="3" y="3" width="18" height="18" rx="2"/><line x1="15" y1="3" x2="15" y2="21"/>
+                </svg>
+              </button>
+            </div>
+          </div>
+        </aside>
+
+        <section class="editor-scroll" id="editorScroll">
+          <div class="paper-zoom-stage" id="paperZoomStage">
+            <article class="paper" id="paperCard">
+            <!-- A4 sayfa sınırı çizgileri (tıklamayı engellemez, baskıda gizli) -->
+            <div class="a4-page-guides" id="a4PageGuides" aria-hidden="true"></div>
+            <!-- Blok Sürükle-Taşı & Sil Tutamacı -->
+            <div class="block-handle" id="blockHandle" hidden aria-label="Blok işlemleri">
+              <button type="button" class="block-handle-btn block-handle-drag" id="btnBlockDrag" draggable="true" title="Sürükleyerek taşı" aria-label="Bloğu sürükle">⋮⋮</button>
+              <button type="button" class="block-handle-btn block-handle-del" id="btnBlockDelete" title="Bloğu sil" aria-label="Bloğu sil">×</button>
+            </div>
+            <!-- Boş durum -->
+            <div class="empty-state" id="emptyState">
+              <h2>Sakin bir sayfa seni bekliyor.</h2>
+              <p>Bugünün günlüğünü açabilir, yeni bir yazı başlatabilir veya sol panelden önceki notlarına dönebilirsin.</p>
+              <div class="empty-actions">
+                <button class="btn btn-accent" id="emptyTodayBtn">Bugünün Günlüğünü Aç</button>
+                <button class="btn btn-secondary" id="emptyNewBtn">Yeni Yazı Oluştur</button>
+              </div>
+            </div>
+
+            <!-- Aktif Belge: Taşınabilir/silinebilir başlık + yazı -->
+            <div id="docWorkspace" hidden>
+              <div class="doc-title-block" id="docTitleBlock">
+                <div class="doc-title-controls" contenteditable="false">
+                  <button type="button" class="block-handle-btn block-handle-drag" id="btnDragTitleToBody" draggable="true" title="Başlığı yazı içine sürükle / taşı" aria-label="Başlığı sürükle">⋮⋮</button>
+                  <button type="button" class="block-handle-btn block-handle-del" id="btnRemoveTitleBox" title="Başlık kutusunu kaldır" aria-label="Başlığı kaldır">×</button>
+                </div>
+                <input type="text" class="doc-title-input" id="docTitleInput" placeholder="Başlık...">
+              </div>
+              <div class="editor-surface" id="editorSurface" contenteditable="true" spellcheck="true" lang="tr"></div>
+              <textarea class="markdown-source" id="markdownSource" hidden spellcheck="false"></textarea>
+            </div>
+            </article>
+          </div>
+        </section>
+      </div>
+
+      <!-- Alt Durum Çubuğu -->
+      <footer class="statusbar">
+        <span class="status-item save-ok" id="saveStatus">
+          <span class="status-dot"></span>
+          <span id="saveStatusText">Otomatik kayıt açık</span>
+        </span>
+        <span class="status-item" id="statWords">0 kelime</span>
+        <span class="status-item" id="statPages">1 A4 sayfa</span>
+        <span class="status-item" id="statChars">0 karakter</span>
+        <span class="status-item" id="statReadTime">0 dk okuma</span>
+        <div class="status-spacer"></div>
+        <div class="goal-wrap" title="Günlük kelime hedefi">
+          <div class="goal-bar"><div class="goal-fill" id="goalFill" style="width:0%"></div></div>
+          <span class="status-item" id="goalText">0 / 500</span>
+        </div>
+        <span class="streak-badge" id="streakBadge" title="Ardışık yazma serisi">0 gün</span>
+        <div class="zoom-controls" title="Sayfa yakınlaştırma (Ctrl + Fare Tekerleği · Sıfırlamak için yüzdeye tıkla)">
+          <button type="button" id="btnZoomOut" aria-label="Sayfayı küçült">−</button>
+          <button type="button" class="zoom-val" id="btnZoomReset" title="Yakınlaştırmayı %100 yap (Ctrl+0)">100%</button>
+          <button type="button" id="btnZoomIn" aria-label="Sayfayı büyüt">+</button>
+        </div>
+      </footer>
+
+      <button class="zen-exit-btn" id="btnZenExit">Odak Modundan Çık (Esc)</button>
+    </main>
+  </div>
+
+  <!-- Yüzen Mini Biçimlendirme Menüsü -->
+  <div class="floating-bar" id="floatingBar" hidden>
+    <button class="tb-btn light-label" data-fmt="light" title="İnce">İnce</button>
+    <button class="tb-btn bold-label" data-fmt="bold" title="Kalın">B</button>
+    <button class="tb-btn italic-label" data-fmt="italic" title="İtalik">I</button>
+    <button class="tb-btn bi-label" data-fmt="boldItalic" title="Kalın İtalik">BI</button>
+    <button class="tb-btn highlight-btn" data-fmt="highlight" title="Vurgu">V</button>
+  </div>
+
+  <!-- Sağ Sürüm Geçmişi Çekmecesi -->
+  <aside class="drawer" id="historyDrawer" hidden aria-label="Sürüm Geçmişi">
+    <div class="drawer-head">
+      <h3>Sürüm Geçmişi</h3>
+      <div style="display:flex; gap:6px; align-items:center;">
+        <button class="btn btn-secondary" id="btnSaveSnapshot" style="padding:4px 9px; font-size:11.5px;">Şimdi Kaydet</button>
+        <button class="icon-btn" id="btnCloseHistory" aria-label="Kapat">✕</button>
+      </div>
+    </div>
+    <div class="drawer-body" id="historyList"></div>
+  </aside>
+
+  <!-- Ctrl+K Hızlı Arama & Komut Modalı -->
+  <div class="modal-backdrop" id="searchModal" hidden>
+    <div class="modal-card">
+      <input type="text" class="cmd-input" id="searchInput" placeholder="Yazılarda, günlüklerde veya etiketlerde ara...">
+      <div class="cmd-list" id="searchResults"></div>
+    </div>
+  </div>
+
+  <!-- Birleşik Yeni Not / Günlük Modalı -->
+  <div class="modal-backdrop" id="templateModal" hidden>
+    <div class="modal-card modal-card-wide">
+      <div class="modal-head">
+        <h3>Yeni Not Oluştur</h3>
+        <button class="icon-btn" data-close-modal="templateModal" aria-label="Kapat">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="type-switch" role="tablist" aria-label="Not türü seçimi">
+          <button type="button" class="type-card active" id="btnNewTypeJournal" data-new-type="journal" role="tab" aria-selected="true">
+            <span class="type-card-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            </span>
+            <span class="type-card-copy">
+              <strong>Günlük</strong>
+              <small>Günün tarihini ad yapar, tarih klasörüne kaydeder</small>
+            </span>
+          </button>
+          <button type="button" class="type-card" id="btnNewTypeWriting" data-new-type="writing" role="tab" aria-selected="false">
+            <span class="type-card-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+            </span>
+            <span class="type-card-copy">
+              <strong>Yazılarım</strong>
+              <small>Seçtiğin klasöre serbest yazı veya makale açar</small>
+            </span>
+          </button>
+        </div>
+
+        <!-- Günlük Alanları -->
+        <div id="newJournalFields" class="type-panel">
+          <div class="journal-meta-grid">
+            <div class="form-field">
+              <label for="newJournalDate">Tarih</label>
+              <input type="date" id="newJournalDate">
+            </div>
+            <div class="form-field">
+              <label for="newJournalSuffix">Ek Başlık (isteğe bağlı)</label>
+              <input type="text" id="newJournalSuffix" placeholder="Örn. Akşam Notu">
+            </div>
+          </div>
+          <div class="journal-path-preview">
+            <span class="path-label">Kayıt konumu:</span>
+            <span class="journal-path-badge" id="newJournalPathBadge">Günlükler/</span>
+          </div>
+          <div class="journal-exists-box" id="journalExistsBox" hidden>
+            <div class="journal-exists-text">Bu tarih için zaten bir günlük sayfası var. Mevcut günlüğü açabilir veya aynı gün klasörüne ek bir günlük notu ekleyebilirsin.</div>
+            <div class="journal-exists-actions">
+              <button type="button" class="btn btn-secondary" id="btnOpenExistingJournal" style="padding:5px 10px; font-size:12px;">Mevcut Günlüğü Aç</button>
+              <label class="inline-check">
+                <input type="checkbox" id="chkAllowMultipleJournal" checked>
+                <span>Aynı güne ek günlük notu oluştur</span>
+              </label>
+            </div>
+          </div>
+        </div>
+
+        <!-- Yazılarım Alanları -->
+        <div id="newWritingFields" class="type-panel" hidden>
+          <div class="form-field">
+            <label for="newDocTitle">Başlık / Dosya Adı (isteğe bağlı — Serbest Yazı'da sayfada görünmez)</label>
+            <input type="text" id="newDocTitle" placeholder="Boş bırakırsan doğrudan boş sayfa açılır...">
+          </div>
+          <div class="form-field">
+            <label for="newDocFolder">Varsayılan Klasör (bağlı klasörü olmayan şablonlar için)</label>
+            <div class="inline-folder-row">
+              <select id="newDocFolder"></select>
+              <button type="button" class="btn btn-secondary" id="btnQuickNewFolderInModal" style="padding:7px 11px; white-space:nowrap;">+ Yeni Klasör</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="template-section-row">
+          <div class="template-section-label">Şablon seç ve başlat</div>
+          <button type="button" class="btn btn-secondary" id="btnOpenNewTemplate" style="padding:4px 10px; font-size:11.5px;">+ Yeni Şablon Ekle</button>
+        </div>
+        <div class="template-grid" id="templateGrid"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Özel Şablon Ekle / Düzenle Modalı -->
+  <div class="modal-backdrop" id="customTemplateModal" hidden>
+    <div class="modal-card modal-card-wide">
+      <div class="modal-head">
+        <h3 id="customTemplateModalTitle">Yeni Şablon Ekle</h3>
+        <button class="icon-btn" data-close-modal="customTemplateModal" aria-label="Kapat">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="journal-meta-grid" style="grid-template-columns: 1fr 160px;">
+          <div class="form-field">
+            <label for="tplName">Şablon Adı</label>
+            <input type="text" id="tplName" placeholder="Örn. Kitap Notu, Haftalık Özet...">
+          </div>
+          <div class="form-field">
+            <label for="tplCategory">Kategori</label>
+            <select id="tplCategory">
+              <option value="Yazı">Yazılarım</option>
+              <option value="Günlük">Günlük</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="tplDesc">Kısa Açıklama</label>
+          <input type="text" id="tplDesc" placeholder="Bu şablon ne için kullanılır?">
+        </div>
+        <div class="form-field" id="tplFolderField">
+          <label for="tplFolder">Bağlı Klasör (bu şablonla açılan notlar doğrudan buraya kaydedilir)</label>
+          <div class="inline-folder-row">
+            <select id="tplFolder"></select>
+            <button type="button" class="btn btn-secondary" id="btnQuickNewFolderInTplModal" style="padding:7px 11px; white-space:nowrap;">+ Yeni Klasör</button>
+          </div>
+        </div>
+        <div class="journal-meta-grid" style="grid-template-columns: 1fr 160px;">
+          <div class="form-field">
+            <label for="tplTags">Varsayılan Etiketler (virgülle)</label>
+            <input type="text" id="tplTags" placeholder="kitap, alıntı, not">
+          </div>
+          <div class="form-field">
+            <label for="tplMood">Varsayılan Ruh Hali</label>
+            <select id="tplMood">
+              <option value="">Yok</option>
+              <option value="Sakin">Sakin</option>
+              <option value="Mutlu">Mutlu</option>
+              <option value="Odaklı">Odaklı</option>
+              <option value="Düşünceli">Düşünceli</option>
+              <option value="Yorgun">Yorgun</option>
+              <option value="Endişeli">Endişeli</option>
+              <option value="İlhamlı">İlhamlı</option>
+            </select>
+          </div>
+        </div>
+        <label class="inline-check">
+          <input type="checkbox" id="tplHideTitle">
+          <span>Sayfada başlık gizli başlasın (Serbest Yazı gibi)</span>
+        </label>
+        <div class="form-field">
+          <label for="tplContent">Şablon İçeriği (Markdown destekli · {{tarih}}, {{gun}}, {{saat}} kullanabilirsin)</label>
+          <textarea id="tplContent" rows="7" style="font-family:var(--font-mono); font-size:12.5px; line-height:1.55;" placeholder="## Bölüm Başlığı&#10;&#10;- [ ] İlk madde&#10;&#10;> Alıntı alanı..."></textarea>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" data-close-modal="customTemplateModal">Vazgeç</button>
+        <button type="button" class="btn btn-accent" id="btnSaveCustomTemplate">Şablonu Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Yeni Klasör / Not Defteri Modalı -->
+  <div class="modal-backdrop" id="folderModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Yeni Klasör / Not Defteri</h3>
+        <button class="icon-btn" data-close-modal="folderModal" aria-label="Kapat">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="type-switch" role="tablist">
+          <button type="button" class="type-card active" id="btnFolderTypeNotebook" data-folder-type="notebook">
+            <span class="type-card-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+            </span>
+            <span class="type-card-copy">
+              <strong>Yazı Klasörü</strong>
+              <small>Yazıların için yeni bir klasör veya alt defter aç</small>
+            </span>
+          </button>
+          <button type="button" class="type-card" id="btnFolderTypeJournal" data-folder-type="journal">
+            <span class="type-card-icon">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>
+            </span>
+            <span class="type-card-copy">
+              <strong>Günlük</strong>
+              <small>Bugünün tarih klasörünü aç veya yeni günlük oluştur</small>
+            </span>
+          </button>
+        </div>
+
+        <div id="folderNotebookFields" class="type-panel">
+          <div class="form-field">
+            <label for="newFolderName">Klasör / Not Defteri Adı</label>
+            <input type="text" id="newFolderName" placeholder="Örn. Roman Notları, Denemeler, Kitap Özeti...">
+          </div>
+          <div class="form-field">
+            <label for="newFolderParent">Üst Klasör</label>
+            <select id="newFolderParent"></select>
+          </div>
+        </div>
+
+        <div id="folderJournalInfo" class="type-panel" hidden>
+          <div class="journal-path-preview">
+            <span class="path-label">Otomatik tarih klasörü:</span>
+            <span class="journal-path-badge" id="folderJournalPathBadge">Günlükler/</span>
+          </div>
+          <p class="panel-hint">Günlük kayıtları otomatik olarak yıl ve ay klasörlerinin altına günün tarihiyle yerleştirilir. Devam ederek bugünün günlüğünü açabilir veya ek günlük notu ekleyebilirsin.</p>
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" data-close-modal="folderModal">Vazgeç</button>
+        <button type="button" class="btn btn-accent" id="btnConfirmNewFolder">Oluştur</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Çöp Kutusu Modalı -->
+  <div class="modal-backdrop" id="trashModal" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3>Çöp Kutusu</h3>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-danger" id="btnPurgeAllTrash" style="padding:4px 10px; font-size:12px;">Tümünü Boşalt</button>
+          <button class="icon-btn" data-close-modal="trashModal">✕</button>
+        </div>
+      </div>
+      <div class="modal-body" id="trashList"></div>
+    </div>
+  </div>
+
+  <!-- Ayarlar Modalı -->
+  <div class="modal-backdrop" id="settingsModal" hidden>
+    <div class="modal-card modal-card-wide">
+      <div class="modal-head">
+        <h3>Ayarlar</h3>
+        <button class="icon-btn" data-close-modal="settingsModal" aria-label="Kapat">✕</button>
+      </div>
+      <div class="settings-tabs" role="tablist">
+        <button type="button" class="settings-tab active" id="tabSettingsGeneral" data-settings-tab="general" role="tab" aria-selected="true">Genel</button>
+        <button type="button" class="settings-tab" id="tabSettingsShortcuts" data-settings-tab="shortcuts" role="tab" aria-selected="false">Kısayollar</button>
+        <button type="button" class="settings-tab" id="tabSettingsFolders" data-settings-tab="folders" role="tab" aria-selected="false">Klasörler</button>
+      </div>
+      <div class="modal-body" id="settingsGeneralPane">
+        <div class="form-field">
+          <label for="cfgVaultRoot">Yazı Arşivi Klasörü (Disk)</label>
+          <div class="inline-folder-row">
+            <input type="text" id="cfgVaultRoot">
+            <button type="button" class="btn btn-secondary" id="btnBrowseVaultRoot" hidden style="padding:7px 11px; white-space:nowrap;">Gözat...</button>
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="cfgDailyGoal">Günlük Kelime Hedefi</label>
+          <input type="number" id="cfgDailyGoal" min="50" max="50000" step="50">
+        </div>
+        <div class="form-field">
+          <label for="cfgDefaultFont">Yeni Yazılar İçin Varsayılan Font</label>
+          <select id="cfgDefaultFont" data-searchable="true" data-search-placeholder="Font ara..."></select>
+          <div class="font-meta-row">
+            <span id="systemFontsStatus">Sistem fontları yükleniyor...</span>
+            <button type="button" class="btn btn-secondary" id="btnRefreshSystemFonts" style="padding:4px 10px; font-size:11.5px;">Sistem Fontlarını Yenile</button>
+          </div>
+        </div>
+        <div class="form-field">
+          <label for="cfgReadingWidth">Varsayılan Okuma Genişliği</label>
+          <select id="cfgReadingWidth">
+            <option value="narrow">Dar (600 px)</option>
+            <option value="medium">Orta (740 px)</option>
+            <option value="wide">Geniş (920 px)</option>
+            <option value="full">Tam (1080 px)</option>
+          </select>
+        </div>
+      </div>
+      <div class="modal-body" id="settingsShortcutsPane" hidden>
+        <div class="shortcuts-header-row">
+          <p class="panel-hint">Değiştirmek istediğin kısayola tıkla ve yeni tuş kombinasyonuna bas (<code>Esc</code>: iptal).</p>
+          <button type="button" class="btn btn-secondary" id="btnResetAllShortcuts" style="padding:5px 10px; font-size:12px; white-space:nowrap;">Varsayılana Dön</button>
+        </div>
+        <div class="shortcuts-list" id="shortcutsList"></div>
+      </div>
+      <div class="modal-body" id="settingsFoldersPane" hidden>
+        <p class="panel-hint">Sistem klasörleri dahil istediğin klasörü buradan <strong>Çöpe Taşı</strong> veya <strong>Kalıcı Sil</strong> ile kaldırabilirsin.</p>
+        <div class="settings-manage-list" id="settingsFoldersList"></div>
+      </div>
+      <div class="modal-foot">
+        <button class="btn btn-secondary" data-close-modal="settingsModal">Vazgeç</button>
+        <button class="btn btn-accent" id="btnSaveSettings">Kaydet</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Yumuşak Özel İmleç (Smooth Caret) -->
+  <div class="smooth-caret" id="smoothCaret" hidden aria-hidden="true"></div>
+
+  <!-- Not İçinde Bağlı Yeni Not Oluştur Modalı ([[ veya Ctrl+Alt+B) -->
+  <div class="modal-backdrop" id="linkedNoteModal" hidden>
+    <div class="modal-card" style="max-width: 500px;">
+      <div class="modal-head">
+        <h3>Bağlı Yeni Not Oluştur</h3>
+        <button class="icon-btn" data-close-modal="linkedNoteModal" aria-label="Kapat">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="panel-hint">Yeni bir not açar ve bu yazının tam imleç konumuna tıklanabilir bağlantı ekler.</p>
+        <div class="form-field">
+          <label for="linkedNoteTitle">Yeni Notun Başlığı</label>
+          <input type="text" id="linkedNoteTitle" placeholder="Örn. Bölüm 2 Fikirleri, Kitap Özeti...">
+        </div>
+        <div class="form-field">
+          <label for="linkedNoteFolder">Klasör</label>
+          <select id="linkedNoteFolder"></select>
+        </div>
+        <label class="inline-check">
+          <input type="checkbox" id="linkedNoteHideTitle">
+          <span>Sayfada başlık gizli başlasın</span>
+        </label>
+      </div>
+      <div class="modal-foot">
+        <span style="margin-right:auto; font-size:11.5px; color:var(--text-muted); align-self:center;">Enter: bağla · Ctrl+Enter: içine gir</span>
+        <button type="button" class="btn btn-secondary" id="btnCancelLinkedNote">Vazgeç</button>
+        <button type="button" class="btn btn-secondary" id="btnCreateLinkStay">Oluştur ve Bağla</button>
+        <button type="button" class="btn btn-accent" id="btnCreateLinkOpen">Oluştur ve İçine Gir</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Hızlı Yakalama Kutusu (Ctrl+Shift+N) -->
+  <div class="modal-backdrop" id="captureModal" hidden>
+    <div class="modal-card" style="max-width: 500px;">
+      <div class="modal-head">
+        <h3>Hızlı Yakala</h3>
+        <button class="icon-btn" data-close-modal="captureModal" aria-label="Kapat">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="panel-hint">Açık yazından çıkmadan aklına geleni yaz. Otomatik olarak <strong>Gelen Kutusu</strong>'na düşer, sonra sakin zamanda sınıflandırırsın.</p>
+        <div class="form-field">
+          <textarea id="captureText" rows="5" placeholder="Aklına gelen fikir, cümle veya not..." style="font-family:var(--editor-font); font-size:16px; line-height:1.6;"></textarea>
+        </div>
+        <div class="form-field">
+          <label for="captureTags">Etiketler (isteğe bağlı, virgülle)</label>
+          <input type="text" id="captureTags" placeholder="fikir, kitap, sonra-oku">
+        </div>
+      </div>
+      <div class="modal-foot">
+        <span style="margin-right:auto; font-size:11.5px; color:var(--text-muted); align-self:center;">Ctrl+Enter ile hızlı kaydet</span>
+        <button type="button" class="btn btn-secondary" data-close-modal="captureModal">Vazgeç</button>
+        <button type="button" class="btn btn-accent" id="btnSaveCapture">Gelen Kutusu'na At</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Metin Giriş Modalı (window.prompt yerine) -->
+  <div class="modal-backdrop" id="inputPromptModal" hidden>
+    <div class="modal-card" style="max-width: 440px;">
+      <div class="modal-head">
+        <h3 id="inputPromptTitle">Giriş</h3>
+        <button class="icon-btn" id="btnInputPromptClose" aria-label="Kapat">✕</button>
+      </div>
+      <div class="modal-body">
+        <div class="form-field">
+          <label for="inputPromptField" id="inputPromptLabel"></label>
+          <input type="text" id="inputPromptField" autocomplete="off">
+        </div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" id="btnInputPromptCancel">Vazgeç</button>
+        <button type="button" class="btn btn-accent" id="btnInputPromptOk">Tamam</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Klasöre Taşı Modalı -->
+  <div class="modal-backdrop" id="moveItemModal" hidden>
+    <div class="modal-card" style="max-width: 460px;">
+      <div class="modal-head">
+        <h3 id="moveItemTitle">Klasöre Taşı</h3>
+        <button class="icon-btn" data-close-modal="moveItemModal" aria-label="Kapat">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="panel-hint" id="moveItemSubtitle"></p>
+        <div class="move-target-list" id="moveTargetList" role="listbox" aria-label="Hedef klasör seçimi"></div>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" data-close-modal="moveItemModal">Vazgeç</button>
+        <button type="button" class="btn btn-accent" id="btnConfirmMoveItem">Buraya Taşı</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Temalı Onay Modalı (window.confirm yerine) -->
+  <div class="modal-backdrop" id="confirmModal" hidden>
+    <div class="modal-card" style="max-width: 440px;">
+      <div class="modal-head">
+        <h3 id="confirmTitle">Onay</h3>
+        <button class="icon-btn" id="btnConfirmClose" aria-label="Kapat">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="panel-hint" id="confirmMessage" style="font-size:13.5px; color:var(--text-primary);"></p>
+      </div>
+      <div class="modal-foot">
+        <button type="button" class="btn btn-secondary" id="btnConfirmCancel">Vazgeç</button>
+        <button type="button" class="btn btn-accent" id="btnConfirmOk">Onayla</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Temalı Özel Select Açılır Penceresi -->
+  <div class="cs-popup" id="customSelectPopup" role="listbox" hidden></div>
+
+  <!-- Özel Sağ Tık Bağlam Menüsü -->
+  <div class="context-menu" id="contextMenu" role="menu" hidden></div>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script type="module" src="/js/app.js"></script>
+</body>
+</html>
