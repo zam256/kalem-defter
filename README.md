@@ -15,11 +15,11 @@
 
 Node.js kurulumu gerektirmez. [Releases](https://github.com/zam256/kalem-defter/releases) sayfasından işletim sisteminize uygun dosyayı indirin:
 
-- **Windows:** `Kalem & Defter Setup ...exe` dosyasını çalıştırıp kurun (veya kurulumsuz taşınabilir `.exe` sürümünü açın).
-- **macOS:** `.dmg` dosyasını açıp uygulamayı `Applications` klasörüne sürükleyin.
+- **Windows:** `kalem-defter-*.exe` kurulum dosyasını çalıştırıp kurun.
+- **macOS:** `kalem-defter-*.dmg` dosyasını açıp uygulamayı `Applications` klasörüne sürükleyin.
 - **Linux:**
-  - `.AppImage` dosyasına çalıştırma izni verin ve açın: `chmod +x "Kalem & Defter-*.AppImage" && "./Kalem & Defter-*.AppImage"`
-  - Debian/Ubuntu tabanlı sistemlerde `.deb` paketini kurun: `sudo apt install ./kalem-defter_*.deb`
+  - `.AppImage` dosyasına çalıştırma izni verin ve açın: `chmod +x kalem-defter-*.AppImage && ./kalem-defter-*.AppImage`
+  - Debian/Ubuntu tabanlı sistemlerde `.deb` paketini kurun: `sudo apt install ./kalem-defter-*.deb`
 
 İlk açılışta not arşivi varsayılan olarak `Belgeler/Kalem-Defter` (`~/Documents/Kalem-Defter`) klasöründe oluşturulur; **Ayarlar → Genel** bölümünden istediğiniz başka bir klasörü seçebilirsiniz.
 

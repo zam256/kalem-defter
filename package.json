@@ -1,6 +1,7 @@
 {
   "name": "kalem-defter",
-  "version": "2.0.0",
+  "version": "2.0.1",
+  "desktopName": "kalem-defter.desktop",
   "description": "Açık kaynak ve sistem fontlarını destekleyen, çevrimdışı çalışan yerel Markdown günlük ve metin editörü",
   "license": "MIT",
   "author": "zam256",
@@ -23,7 +24,8 @@
   },
   "build": {
     "appId": "com.zam256.kalem-defter",
-    "productName": "Kalem & Defter",
+    "productName": "Kalem Defter",
+    "artifactName": "kalem-defter-${version}-${os}-${arch}.${ext}",
     "directories": {
       "output": "dist"
     },
@@ -39,6 +41,8 @@
         "AppImage",
         "deb"
       ],
+      "executableName": "kalem-defter",
+      "syncDesktopName": true,
       "category": "Office",
       "icon": "public/icon.png",
       "maintainer": "zam256",
