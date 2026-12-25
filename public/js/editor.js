@@ -17,8 +17,6 @@ export class RichEditor {
     paperCardEl,
     onChange,
     onFormatChange,
-    onWikiTrigger,
-    onWikiLinkClick,
     onTitleDroppedToBody,
     getShortcut,
   }) {
@@ -30,8 +28,6 @@ export class RichEditor {
     this.paperCardEl = paperCardEl || null;
     this.onChange = onChange;
     this.onFormatChange = onFormatChange;
-    this.onWikiTrigger = onWikiTrigger || null;
-    this.onWikiLinkClick = onWikiLinkClick || null;
     this.onTitleDroppedToBody = onTitleDroppedToBody || null;
     this.getShortcut = getShortcut || ((id) => DEFAULT_SHORTCUTS[id] || '');
 
@@ -40,7 +36,6 @@ export class RichEditor {
     this.savedRange = null;
     this._suppressEvents = false;
     this._caretIdleTimer = null;
-    this._wikiRange = null;
     this._typewriterRaf = null;
 
     this._dropBlockIndicator = null;
@@ -57,7 +52,6 @@ export class RichEditor {
       this.emitChange();
       this.markCaretTyping();
       this.updateSmoothCaret();
-      this.checkWikiTrigger();
       if (this.typewriterMode) this.scheduleTypewriterScroll();
     });
 
@@ -65,7 +59,6 @@ export class RichEditor {
       if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) {
         this.markCaretTyping();
         this.updateSmoothCaret();
-        this.checkWikiTrigger();
       }
       if (this.typewriterMode && ['Enter', 'ArrowUp', 'ArrowDown', 'PageUp', 'PageDown'].includes(e.key)) {
         this.scheduleTypewriterScroll();
@@ -80,19 +73,10 @@ export class RichEditor {
       this.hideSmoothCaret();
     });
 
-    // Wiki-link tıklaması ve linkin hemen sağında aynı satıra imleç yerleştirme
-    this.wysiwygEl.addEventListener('click', (e) => {
-      const link = e.target.closest?.('a.wiki-link');
-      if (link) {
-        e.preventDefault();
-        const target = link.getAttribute('data-wiki-target') || link.textContent.trim();
-        this.onWikiLinkClick?.(target);
-        return;
-      }
+    // Tıklama sonrası imleç ve daktilo kaydırma güncellemesi
+    this.wysiwygEl.addEventListener('click', () => {
       requestAnimationFrame(() => {
-        this.snapCaretAfterClickedWikiLink(e);
         this.updateSmoothCaret();
-        this.checkWikiTrigger();
         if (this.typewriterMode) this.scheduleTypewriterScroll();
       });
     });
@@ -178,47 +162,6 @@ export class RichEditor {
                 }
                 return;
               }
-            }
-          }
-        }
-      }
-
-      // İç içe not (wiki-link) üzerinden sağ okla aynı satırda geçiş ve Backspace ile temiz silme
-      if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'ArrowRight' || e.key === 'Backspace')) {
-        const sel = window.getSelection();
-        if (sel && sel.rangeCount > 0 && sel.isCollapsed) {
-          const range = sel.getRangeAt(0);
-          const node = range.startContainer;
-          if (e.key === 'ArrowRight' && node.nodeType === Node.TEXT_NODE && range.startOffset === (node.nodeValue || '').length) {
-            const next = node.nextSibling;
-            if (next?.nodeType === Node.ELEMENT_NODE && next.matches('a.wiki-link')) {
-              e.preventDefault();
-              this.ensureEditableAroundWikiLinks();
-              this.placeCaretAfterWikiLink(next);
-              return;
-            }
-          }
-          if (e.key === 'Backspace' && node.nodeType === Node.TEXT_NODE) {
-            const val = node.nodeValue || '';
-            const prev = node.previousSibling;
-            if (prev?.nodeType === Node.ELEMENT_NODE && prev.matches('a.wiki-link') && val.replace(/\u200B/g, '') === '' && range.startOffset <= val.length) {
-              e.preventDefault();
-              const prevSibling = prev.previousSibling;
-              prev.remove();
-              node.remove();
-              if (prevSibling && prevSibling.nodeType === Node.TEXT_NODE) {
-                const r = document.createRange();
-                r.setStart(prevSibling, (prevSibling.nodeValue || '').length);
-                r.collapse(true);
-                sel.removeAllRanges();
-                sel.addRange(r);
-                this.savedRange = r.cloneRange();
-              } else {
-                this.ensureNotEmpty();
-              }
-              this.emitChange();
-              requestAnimationFrame(() => this.updateSmoothCaret());
-              return;
             }
           }
         }
@@ -443,23 +386,6 @@ export class RichEditor {
     }
 
     const startNode = range.startContainer;
-    if (startNode.nodeType === Node.TEXT_NODE) {
-      const prev = startNode.previousSibling;
-      if (prev?.nodeType === Node.ELEMENT_NODE && prev.matches('a.wiki-link')) {
-        const linkRect = prev.getBoundingClientRect();
-        if (linkRect && (linkRect.height > 0 || linkRect.top > 0)) {
-          return {
-            left: linkRect.right,
-            right: linkRect.right,
-            top: linkRect.top,
-            bottom: linkRect.bottom,
-            width: 0,
-            height: linkRect.height,
-          };
-        }
-      }
-    }
-
     if (startNode.nodeType === Node.ELEMENT_NODE) {
       const isSpacer = (n) => Boolean(n && n.nodeType === Node.ELEMENT_NODE && (n.classList?.contains('a4-page-spacer') || n.hasAttribute?.('data-a4-spacer')));
       let candidate = startNode.childNodes[range.startOffset] || null;
@@ -474,16 +400,6 @@ export class RichEditor {
       if (candidate?.nodeType === Node.ELEMENT_NODE) {
         const cRect = candidate.getBoundingClientRect();
         if (cRect && (cRect.height > 0 || cRect.top > 0)) {
-          if (candidate.matches?.('a.wiki-link')) {
-            return {
-              left: cRect.right,
-              right: cRect.right,
-              top: cRect.top,
-              bottom: cRect.bottom,
-              width: 0,
-              height: cRect.height,
-            };
-          }
           return cRect;
         }
       }
@@ -590,9 +506,6 @@ export class RichEditor {
         return { kind: 'text', node, offset: isBefore ? len : 0 };
       }
       if (node.nodeType !== Node.ELEMENT_NODE) return null;
-      if (node.tagName === 'A' && node.classList.contains('wiki-link')) {
-        return { kind: 'link', node, offset: isBefore ? 1 : 0 };
-      }
       const children = node.childNodes;
       if (isBefore) {
         for (let i = children.length - 1; i >= 0; i--) {
@@ -625,14 +538,8 @@ export class RichEditor {
     const sel = window.getSelection();
     if (!sel) return;
     const r = document.createRange();
-    if (node.nodeType === Node.ELEMENT_NODE && node.matches?.('a.wiki-link')) {
-      const parent = node.parentNode;
-      const idx = [...parent.childNodes].indexOf(node);
-      r.setStart(parent, Math.max(0, offset > 0 ? idx + 1 : idx));
-    } else {
-      const maxLen = node.nodeType === Node.TEXT_NODE ? (node.nodeValue || '').length : node.childNodes.length;
-      r.setStart(node, Math.max(0, Math.min(maxLen, offset)));
-    }
+    const maxLen = node.nodeType === Node.TEXT_NODE ? (node.nodeValue || '').length : node.childNodes.length;
+    r.setStart(node, Math.max(0, Math.min(maxLen, offset)));
     r.collapse(true);
     sel.removeAllRanges();
     sel.addRange(r);
@@ -644,14 +551,6 @@ export class RichEditor {
   }
 
   deleteCharBeforePoint(target) {
-    if (target.kind === 'link') {
-      const parent = target.node.parentNode;
-      const idx = [...parent.childNodes].indexOf(target.node);
-      target.node.remove();
-      this.placeCaretAtTextPoint(parent, Math.max(0, idx));
-      this.emitChange();
-      return;
-    }
     const val = target.node.nodeValue || '';
     if (target.offset > 0 && val.length > 0) {
       target.node.deleteData(target.offset - 1, 1);
@@ -661,14 +560,6 @@ export class RichEditor {
   }
 
   deleteCharAfterPoint(target) {
-    if (target.kind === 'link') {
-      const parent = target.node.parentNode;
-      const idx = [...parent.childNodes].indexOf(target.node);
-      target.node.remove();
-      this.placeCaretAtTextPoint(parent, Math.max(0, idx));
-      this.emitChange();
-      return;
-    }
     const val = target.node.nodeValue || '';
     if (target.offset < val.length) {
       target.node.deleteData(target.offset, 1);
@@ -778,7 +669,6 @@ export class RichEditor {
     try {
       this.sourceEl.value = String(md || '');
       this.wysiwygEl.innerHTML = markdownToHtml(md || '');
-      this.ensureEditableAroundWikiLinks();
       this.ensureTrailingParagraph();
       this.savedRange = null;
       this.hideFloatingBar();
@@ -808,7 +698,6 @@ export class RichEditor {
         this.sourceEl.focus();
       } else {
         this.wysiwygEl.innerHTML = markdownToHtml(currentMd);
-        this.ensureEditableAroundWikiLinks();
         this.ensureTrailingParagraph();
         this.sourceEl.hidden = true;
         this.wysiwygEl.hidden = false;
@@ -1293,150 +1182,6 @@ export class RichEditor {
     this.caretEl.style.transform = `translate3d(${Math.round(rect.left)}px, ${Math.round(rect.top)}px, 0)`;
     this.caretEl.hidden = false;
     this.wysiwygEl.classList.add('custom-caret-active');
-  }
-
-  getSelectedText() {
-    const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0 || sel.isCollapsed) return '';
-    const range = sel.getRangeAt(0);
-    if (!this.wysiwygEl.contains(range.commonAncestorContainer)) return '';
-    return sel.toString().trim();
-  }
-
-  clearWikiTrigger() {
-    this._wikiRange = null;
-  }
-
-  checkWikiTrigger() {
-    if (!this.onWikiTrigger) return;
-    if (this.mode !== 'wysiwyg' || this.wysiwygEl.getAttribute('contenteditable') !== 'true') {
-      return;
-    }
-    const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) {
-      return;
-    }
-    const node = sel.anchorNode;
-    if (!node || node.nodeType !== Node.TEXT_NODE || !this.wysiwygEl.contains(node)) {
-      return;
-    }
-    const before = (node.nodeValue || '').slice(0, sel.anchorOffset);
-    if (!/\[\[$/.test(before)) {
-      return;
-    }
-    const range = document.createRange();
-    range.setStart(node, sel.anchorOffset - 2);
-    range.setEnd(node, sel.anchorOffset);
-    this._wikiRange = range;
-    this.onWikiTrigger({ active: true });
-  }
-
-  ensureEditableAroundWikiLinks() {
-    const links = this.wysiwygEl.querySelectorAll('a.wiki-link');
-    for (const a of links) {
-      if (!a.previousSibling) {
-        a.before(document.createTextNode('\u200B'));
-      }
-      const next = a.nextSibling;
-      if (!next || next.nodeType !== Node.TEXT_NODE) {
-        a.after(document.createTextNode('\u200B'));
-      } else if (!(next.nodeValue || '').length) {
-        next.nodeValue = '\u200B';
-      }
-    }
-  }
-
-  placeCaretAfterWikiLink(linkEl) {
-    if (!linkEl) return;
-    let next = linkEl.nextSibling;
-    if (!next || next.nodeType !== Node.TEXT_NODE) {
-      next = document.createTextNode('\u200B');
-      linkEl.after(next);
-    } else if (!(next.nodeValue || '').length) {
-      next.nodeValue = '\u200B';
-    }
-    const offset = next.nodeValue.startsWith('\u200B') ? 1 : 0;
-    const afterRange = document.createRange();
-    afterRange.setStart(next, Math.min(offset, next.nodeValue.length));
-    afterRange.collapse(true);
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(afterRange);
-    this.savedRange = afterRange.cloneRange();
-  }
-
-  snapCaretAfterClickedWikiLink(e) {
-    const sel = window.getSelection();
-    if (!sel || sel.rangeCount === 0 || !sel.isCollapsed) return;
-    const range = sel.getRangeAt(0);
-    const block = (range.startContainer.nodeType === Node.ELEMENT_NODE
-      ? range.startContainer
-      : range.startContainer.parentElement)?.closest?.('p, li, h1, h2, h3, blockquote');
-    if (!block || !this.wysiwygEl.contains(block)) return;
-    const links = block.querySelectorAll('a.wiki-link');
-    if (!links.length) return;
-    for (const a of links) {
-      const r = a.getBoundingClientRect();
-      if (!r || r.height === 0) continue;
-      if (e.clientY >= r.top - 4 && e.clientY <= r.bottom + 4 && e.clientX >= r.right - 2) {
-        const nextText = a.nextSibling;
-        if (nextText?.nodeType === Node.TEXT_NODE && (nextText.nodeValue || '').replace(/\u200B/g, '').trim() !== '') {
-          continue;
-        }
-        const caretRect = this.getCaretRect(range);
-        if (caretRect && caretRect.left < r.right - 2) {
-          this.ensureEditableAroundWikiLinks();
-          this.placeCaretAfterWikiLink(a);
-          break;
-        }
-      }
-    }
-  }
-
-  insertWikiLink(targetPath, label) {
-    let range = null;
-    if (this._wikiRange) {
-      range = this._wikiRange;
-      this._wikiRange = null;
-    } else {
-      this.restoreSelection();
-      const sel = window.getSelection();
-      if (sel && sel.rangeCount > 0 && this.wysiwygEl.contains(sel.getRangeAt(0).commonAncestorContainer)) {
-        range = sel.getRangeAt(0);
-      }
-    }
-    if (!range) {
-      const p = document.createElement('p');
-      this.wysiwygEl.appendChild(p);
-      range = document.createRange();
-      range.setStart(p, 0);
-      range.collapse(true);
-    }
-    range.deleteContents();
-
-    const a = document.createElement('a');
-    a.className = 'wiki-link';
-    a.setAttribute('data-wiki-target', targetPath);
-    a.setAttribute('contenteditable', 'false');
-    a.textContent = label;
-
-    const afterNode = document.createTextNode('\u200B');
-    range.insertNode(a);
-    if (!a.previousSibling) {
-      a.before(document.createTextNode('\u200B'));
-    }
-    a.after(afterNode);
-
-    this.wysiwygEl.focus();
-    const afterRange = document.createRange();
-    afterRange.setStart(afterNode, afterNode.nodeValue.length);
-    afterRange.collapse(true);
-    const sel = window.getSelection();
-    sel.removeAllRanges();
-    sel.addRange(afterRange);
-    this.savedRange = afterRange.cloneRange();
-    this.emitChange();
-    requestAnimationFrame(() => this.updateSmoothCaret());
   }
 
   focus() {

@@ -310,28 +310,13 @@ async function main() {
       assert.equal(removedRes.status, 404, `${m} ${u} 404 dönmeli`);
     }
 
-    // 12. Gelen Kutusu kaldırılmış olmalı & Geri Bağlantılar ([[wiki-link]])
+    // 12. Gelen Kutusu ve /api/backlinks kaldırılmış olmalı
     const treeNoInbox = await reqJson('/api/tree');
     assert.ok(!treeNoInbox.folders.includes('Gelen Kutusu'), 'Gelen Kutusu otomatik oluşturulmamalı');
     assert.equal(treeNoInbox.stats.inboxCount, undefined, 'stats.inboxCount kaldırılmış olmalı');
 
-    const linkSourceDoc = await reqJson('/api/doc', {
-      method: 'POST',
-      body: JSON.stringify({
-        folder: 'Yazılar',
-        hideTitle: true,
-        title: 'Bağlantı Notu',
-        body: `Bu not [[${moved.path}|Lora Test Yazısı]] belgesine bağlanıyor.`,
-      }),
-    });
-    const treeWithLinks = await reqJson('/api/tree');
-    assert.ok(treeWithLinks.docs.length >= 3, 'docs özeti dönmeli');
-
-    const backRes = await reqJson(`/api/backlinks?path=${encodeURIComponent(moved.path)}`);
-    assert.ok(backRes.backlinks.some((b) => b.path === linkSourceDoc.path), 'Geri bağlantı bulunmalı');
-
-    const linkSourceDocxExp = await backend.exportDocx(linkSourceDoc.path);
-    assert.ok(linkSourceDocxExp.buffer.length > 1000);
+    const backRemoved = await req(`/api/backlinks?path=${encodeURIComponent(moved.path)}`);
+    assert.equal(backRemoved.status, 404, '/api/backlinks 404 dönmeli');
 
     // 13. Özelleştirilebilir kısayollar kalıcılığı
     const savedSc = await reqJson('/api/config', {
@@ -399,7 +384,7 @@ async function main() {
       await fs.rm(flexVault, { recursive: true, force: true });
     }
 
-    // 15. Klasör yeniden adlandırma & taşıma sırasında .history korunumu ve [[wiki-link]] güncellemesi
+    // 15. Klasör yeniden adlandırma & taşıma sırasında .history korunumu
     const projA = await reqJson('/api/folders', {
       method: 'POST',
       body: JSON.stringify({ parent: 'Yazılar', name: 'ProjeA' }),
@@ -425,34 +410,18 @@ async function main() {
     const histBefore = await reqJson(`/api/history?path=${encodeURIComponent(projNote.path)}`);
     assert.ok(histBefore.versions.length >= 1, 'Taşıma öncesi snapshot oluşmalı');
 
-    const refDoc = await reqJson('/api/doc', {
-      method: 'POST',
-      body: JSON.stringify({
-        folder: 'Yazılar',
-        title: 'Referans',
-        body: [
-          'Normal bağlantı: [[Yazılar/ProjeA/Not.md|Özel Etiket]]',
-          'Uzantısız bağlantı: [[Yazılar/ProjeA/Not]]',
-          '```md',
-          '[[Yazılar/ProjeA/Not.md]]',
-          '```',
-        ].join('\n'),
-      }),
-    });
-
     const renamedProj = await reqJson('/api/folders', {
       method: 'PATCH',
       body: JSON.stringify({ path: 'Yazılar/ProjeA', toFolder: 'Yazılar', newName: 'ProjeB' }),
     });
     assert.equal(renamedProj.path, 'Yazılar/ProjeB');
-    assert.equal(renamedProj.updatedLinksCount, 2, 'Kod bloğu dışındaki 2 link güncellenmeli');
+    assert.equal(renamedProj.updatedLinksCount, undefined, 'updatedLinksCount kaldırılmış olmalı');
 
     const rootProj = await reqJson('/api/folders', {
       method: 'PATCH',
       body: JSON.stringify({ path: 'Yazılar/ProjeB', toFolder: '' }),
     });
     assert.equal(rootProj.path, 'ProjeB');
-    assert.equal(rootProj.updatedLinksCount, 2, 'Kök dizine taşımada 2 link güncellenmeli');
 
     const movedProjNotePath = 'ProjeB/Not.md';
     const histAfterFolderMove = await reqJson(`/api/history?path=${encodeURIComponent(movedProjNotePath)}`);
@@ -461,44 +430,12 @@ async function main() {
       'Klasör taşıma ve yeniden adlandırma sonrası sürüm geçmişi korunmalı'
     );
 
-    const refAfterFolderMove = await reqJson(`/api/doc?path=${encodeURIComponent(refDoc.path)}`);
-    assert.ok(refAfterFolderMove.body.includes('[[ProjeB/Not.md|Özel Etiket]]'), 'Etiketli tam yol güncellenmeli');
-    assert.ok(refAfterFolderMove.body.includes('[[ProjeB/Not]]'), 'Uzantısız tam yol güncellenmeli');
-    assert.ok(
-      refAfterFolderMove.body.includes('```\n[[Yazılar/ProjeA/Not.md]]\n```') ||
-        refAfterFolderMove.body.includes('```md\n[[Yazılar/ProjeA/Not.md]]\n```'),
-      'Kod bloğu içindeki link değişmemeli'
-    );
-
-    const projBacklinks = await reqJson(`/api/backlinks?path=${encodeURIComponent(movedProjNotePath)}`);
-    assert.ok(projBacklinks.backlinks.some((b) => b.path === refDoc.path), 'Taşıma sonrası backlink hâlâ bulunmalı');
-
     const singleMoveRes = await reqJson('/api/doc/move', {
       method: 'PATCH',
       body: JSON.stringify({ path: movedProjNotePath, toFolder: 'Yazılar', newName: 'YeniNot' }),
     });
     assert.equal(singleMoveRes.path, 'Yazılar/YeniNot.md');
-    assert.equal(singleMoveRes.updatedLinksCount, 2, 'Tek belge taşıma/yeniden adlandırmada linkler güncellenmeli');
-
-    const refAfterSingleMove = await reqJson(`/api/doc?path=${encodeURIComponent(refDoc.path)}`);
-    assert.ok(refAfterSingleMove.body.includes('[[Yazılar/YeniNot.md|Özel Etiket]]'));
-    assert.ok(refAfterSingleMove.body.includes('[[Yazılar/YeniNot]]'));
-
-    const shortTarget = await reqJson('/api/doc', {
-      method: 'POST',
-      body: JSON.stringify({ folder: 'Yazılar', title: 'TekilHedef', body: 'Tekil içerik' }),
-    });
-    const shortRef = await reqJson('/api/doc', {
-      method: 'POST',
-      body: JSON.stringify({ folder: 'Yazılar', title: 'KisaRef', body: 'Bakınız [[TekilHedef|Bağ]].' }),
-    });
-    const shortRenamed = await reqJson('/api/doc/move', {
-      method: 'PATCH',
-      body: JSON.stringify({ path: shortTarget.path, toFolder: 'Yazılar', newName: 'YeniTekilHedef' }),
-    });
-    assert.equal(shortRenamed.updatedLinksCount, 1);
-    const shortRefAfter = await reqJson(`/api/doc?path=${encodeURIComponent(shortRef.path)}`);
-    assert.ok(shortRefAfter.body.includes('[[YeniTekilHedef|Bağ]]'), 'Kısa wiki-link güncellenmeli');
+    assert.equal(singleMoveRes.updatedLinksCount, undefined, 'updatedLinksCount kaldırılmış olmalı');
 
     // 16. scanVault önbellek doğrulaması (miss -> hit -> tek dosya invalidation)
     const cacheVault = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-defter-cache-'));
@@ -661,7 +598,6 @@ async function main() {
       folderZipBytes: folderZipExp.buffer.length,
       historyCount: hist.versions.length,
       searchHits: search.results.length,
-      backlinksCount: backRes.backlinks.length,
     }));
   } finally {
     await fs.rm(tempVault, { recursive: true, force: true });

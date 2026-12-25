@@ -156,16 +156,6 @@ function measureLogicalPoint(block, container, offset) {
 
     if (node.nodeType !== Node.ELEMENT_NODE) return;
 
-    if (node.tagName === 'A' && node.classList.contains('wiki-link')) {
-      if (node === container) {
-        count += offset > 0 ? 1 : 0;
-        found = true;
-        return;
-      }
-      count += 1;
-      return;
-    }
-
     if (node.tagName === 'BR') {
       if (node === container) {
         found = true;
@@ -230,11 +220,6 @@ function resolveLogicalPoint(block, targetOffset, preferAfterSpacer = false) {
       const idx = [...parent.childNodes].indexOf(node);
       return { node: parent, offset: Math.max(0, idx) };
     }
-    if (node.tagName === 'A' && node.classList.contains('wiki-link')) {
-      const parent = node.parentNode;
-      const idx = [...parent.childNodes].indexOf(node);
-      return { node: parent, offset: Math.max(0, idx) };
-    }
     for (const ch of node.childNodes) {
       const hit = findFirstContentLeaf(ch);
       if (hit) return hit;
@@ -276,23 +261,6 @@ function resolveLogicalPoint(block, targetOffset, preferAfterSpacer = false) {
 
     if (node.nodeType !== Node.ELEMENT_NODE) return;
 
-    if (node.tagName === 'A' && node.classList.contains('wiki-link')) {
-      if (remaining === 0) {
-        const parent = node.parentNode;
-        const idx = [...parent.childNodes].indexOf(node);
-        result = { node: parent, offset: Math.max(0, idx) };
-        return;
-      }
-      if (remaining === 1) {
-        const parent = node.parentNode;
-        const idx = [...parent.childNodes].indexOf(node);
-        result = { node: parent, offset: Math.max(0, idx + 1) };
-        return;
-      }
-      remaining -= 1;
-      return;
-    }
-
     if (node.tagName === 'BR') {
       if (remaining === 0 || passedSpacerAtExactZero) {
         const parent = node.parentNode;
@@ -327,7 +295,7 @@ function getBlockIndexPath(rootEl, targetNode) {
   const blockIdx = [...rootEl.children].indexOf(top);
   if (blockIdx === -1) return null;
   const textContent = (top.textContent || '').replace(/[\u200B\s]/g, '');
-  const isEmptyBlock = textContent.length === 0 && !top.querySelector('a.wiki-link, input');
+  const isEmptyBlock = textContent.length === 0 && !top.querySelector('input');
   return { block: top, blockIdx, isEmptyBlock };
 }
 
@@ -418,10 +386,6 @@ function getInlineNodesInOrder(block) {
       out.push(node);
       return;
     }
-    if (node.tagName === 'A' && node.classList.contains('wiki-link')) {
-      out.push(node);
-      return;
-    }
     for (const ch of node.childNodes) walk(ch);
   }
   walk(block);
@@ -496,12 +460,6 @@ function getFirstVisibleTopAfter(block, spacerEl, paperTop, zoom) {
 
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     if (node.tagName === 'INPUT') return;
-
-    if (node.tagName === 'A' && node.classList.contains('wiki-link')) {
-      const rect = node.getBoundingClientRect();
-      if (rect && rect.height > 0) resultTop = toPaperPx(rect.top, paperTop, zoom);
-      return;
-    }
 
     if (node.tagName === 'BR') {
       const rect = node.getBoundingClientRect();
@@ -590,17 +548,6 @@ export function findOverflowLineBreak(block, pageContentBottom, paperTop, zoom, 
 
     if (node.nodeType !== Node.ELEMENT_NODE) return null;
     if (node.tagName === 'INPUT') return null;
-
-    if (node.tagName === 'A' && node.classList.contains('wiki-link')) {
-      const r = node.getBoundingClientRect();
-      if (r && r.height > 0 && toPaperPx(r.bottom, paperTop, zoom) > pageContentBottom + 0.5) {
-        const lineTopPx = toPaperPx(r.top, paperTop, zoom);
-        if (lineTopPx <= baseTopPx + 4 && !skipAfterSpacer) return { pushWholeBlock: true, lineTopPx };
-        if (lineTopPx <= baseTopPx + 4 && skipAfterSpacer) return null;
-        return { beforeNode: node, lineTopPx };
-      }
-      return null;
-    }
 
     if (node.tagName === 'BR') {
       const r = node.getBoundingClientRect();

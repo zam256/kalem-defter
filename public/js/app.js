@@ -32,7 +32,6 @@ const state = {
   expandedFolders: new Set(['Günlükler', 'Yazılar']),
   folderOrder: {},
   allDocs: [],
-  backlinks: [],
   shortcuts: { ...DEFAULT_SHORTCUTS },
   draftShortcuts: {},
   recordingShortcutId: '',
@@ -116,10 +115,6 @@ const els = {
   docWorkspace: $('docWorkspace'),
   docFolderSelect: $('docFolderSelect'),
   docFolderPill: $('docFolderPill'),
-  dockBacklinks: $('dockBacklinks'),
-  btnBacklinksToggle: $('btnBacklinksToggle'),
-  backlinksCountText: $('backlinksCountText'),
-  backlinksList: $('backlinksList'),
   docMoodSelect: $('docMoodSelect'),
   docTagsWrap: $('docTagsWrap'),
   tagInput: $('tagInput'),
@@ -192,13 +187,6 @@ const els = {
   cfgReadingWidth: $('cfgReadingWidth'),
   btnSaveSettings: $('btnSaveSettings'),
   smoothCaret: $('smoothCaret'),
-  linkedNoteModal: $('linkedNoteModal'),
-  linkedNoteTitle: $('linkedNoteTitle'),
-  linkedNoteFolder: $('linkedNoteFolder'),
-  linkedNoteHideTitle: $('linkedNoteHideTitle'),
-  btnCancelLinkedNote: $('btnCancelLinkedNote'),
-  btnCreateLinkStay: $('btnCreateLinkStay'),
-  btnCreateLinkOpen: $('btnCreateLinkOpen'),
   inputPromptModal: $('inputPromptModal'),
   inputPromptTitle: $('inputPromptTitle'),
   inputPromptLabel: $('inputPromptLabel'),
@@ -451,10 +439,6 @@ const editor = new RichEditor({
     updateA4Guides();
     scheduleSave();
   },
-  onWikiTrigger: (info) => {
-    if (info?.active) openLinkedNoteModal({ fromWiki: true });
-  },
-  onWikiLinkClick: (target) => handleWikiLinkClick(target),
   onTitleDroppedToBody: () => {
     if (!state.activeDoc) return;
     state.activeDoc.meta.hideTitle = true;
@@ -619,7 +603,6 @@ function populateFolderSelects() {
   els.docFolderSelect.innerHTML = html;
   els.newDocFolder.innerHTML = html;
   if (els.newFolderParent) els.newFolderParent.innerHTML = html;
-  if (els.linkedNoteFolder) els.linkedNoteFolder.innerHTML = html;
   if (state.activeDoc) {
     els.docFolderSelect.value = state.activeDoc.folder || '';
   }
@@ -706,19 +689,6 @@ const notebooks = createNotebooksController({
   closeModal: (el) => closeModal(el),
   syncPaperZoomStage: () => syncPaperZoomStage(),
 });
-
-async function syncActiveDocIfLinksUpdated(res) {
-  if (!state.activeDoc || !Array.isArray(res?.updatedLinkDocs)) return;
-  if (!res.updatedLinkDocs.includes(state.activeDoc.path)) return;
-  try {
-    const fresh = await api(`/api/doc?path=${encodeURIComponent(state.activeDoc.path)}`);
-    state.activeDoc.body = fresh.body;
-    editor.setMarkdown(fresh.body || '');
-    await refreshBacklinks(state.activeDoc.path);
-  } catch {
-    // sessizce yok say
-  }
-}
 
 function renderTree() {
   notebooks.renderFolderTree();
@@ -810,7 +780,6 @@ function showDoc(doc) {
   syncCustomSelect(els.docFolderSelect);
   applyTitleVisibility(doc.meta.hideTitle);
   applyPageTextAlign(doc.meta.textAlign || 'left');
-  refreshBacklinks(doc.path);
   applyEditorTypography(doc.meta.font || state.config.defaultFont, doc.meta.fontSize || state.config.defaultFontSize, doc.meta.lineHeight || state.config.defaultLineHeight);
   editor.setMarkdown(doc.body || '');
   renderDocTags();
@@ -955,9 +924,6 @@ async function flushSave(opts = {}) {
       }
     }
     refreshTree().catch(() => {});
-    if (state.activeDoc?.path === targetPath) {
-      refreshBacklinks(targetPath).catch(() => {});
-    }
   } catch (err) {
     setSaveState('dirty', 'Kayıt hatası');
     showToast(`Kaydedilemedi: ${err.message}`);
@@ -989,12 +955,10 @@ async function moveFolderToFolder(folderPath, toFolder, opts = {}) {
         localStorage.setItem('kalem-defter:last-doc', state.activeDoc.path);
       }
       notebooks.remapExpanded(folderPath, res.path, toFolder);
-      await syncActiveDocIfLinksUpdated(res);
     }
     await refreshTree();
     if (res.moved) {
-      const linkNote = res.updatedLinksCount > 0 ? ` · ${res.updatedLinksCount} bağlantı güncellendi` : '';
-      showToast(`"${toFolder || 'Ana Klasör'}" içine taşındı${linkNote}`);
+      showToast(`"${toFolder || 'Ana Klasör'}" içine taşındı`);
     }
   } catch (err) {
     showToast(`Taşınamadı: ${err.message}`);
@@ -1013,10 +977,8 @@ async function moveDocumentToFolder(docPath, toFolder) {
       state.activeDoc.folder = toFolder;
       localStorage.setItem('kalem-defter:last-doc', res.path);
     }
-    await syncActiveDocIfLinksUpdated(res);
     await refreshTree();
-    const linkNote = res.updatedLinksCount > 0 ? ` · ${res.updatedLinksCount} bağlantı güncellendi` : '';
-    showToast(`"${toFolder || 'Ana Klasör'}" içine taşındı${linkNote}`);
+    showToast(`"${toFolder || 'Ana Klasör'}" içine taşındı`);
   } catch (err) {
     showToast(`Taşınamadı: ${err.message}`);
   }
@@ -1074,10 +1036,8 @@ async function renameDoc(doc) {
       els.docTitleInput.value = cleanTitle;
       localStorage.setItem('kalem-defter:last-doc', moved.path);
     }
-    await syncActiveDocIfLinksUpdated(moved);
     await refreshTree();
-    const linkNote = moved.updatedLinksCount > 0 ? ` · ${moved.updatedLinksCount} bağlantı güncellendi` : '';
-    showToast(`Not yeniden adlandırıldı${linkNote}`);
+    showToast('Not yeniden adlandırıldı');
   } catch (err) {
     showToast(`Yeniden adlandırılamadı: ${err.message}`);
   }
@@ -1157,10 +1117,8 @@ async function promptRenameFolder(node) {
       localStorage.setItem('kalem-defter:last-doc', state.activeDoc.path);
     }
     notebooks.remapExpanded(node.path, res.path);
-    await syncActiveDocIfLinksUpdated(res);
     await refreshTree();
-    const linkNote = res.updatedLinksCount > 0 ? ` · ${res.updatedLinksCount} bağlantı güncellendi` : '';
-    showToast(`Klasör yeniden adlandırıldı${linkNote}`);
+    showToast('Klasör yeniden adlandırıldı');
   } catch (err) {
     showToast(`Yeniden adlandırılamadı: ${err.message}`);
   }
@@ -1796,124 +1754,6 @@ function openSettingsModal() {
   openModal(els.settingsModal);
 }
 
-function openLinkedNoteModal({ fromWiki = false, initialTitle = '' } = {}) {
-  if (!state.activeDoc) {
-    return showToast('İçinde yeni not açmak için önce bir yazı aç');
-  }
-  if (!fromWiki) {
-    editor.saveSelection();
-  }
-  populateFolderSelects();
-  const curFolder = state.activeDoc.folder || '';
-  const defaultFolder = curFolder && !curFolder.startsWith('Günlükler')
-    ? curFolder
-    : getDefaultWritingFolder();
-  if (els.linkedNoteFolder) els.linkedNoteFolder.value = defaultFolder;
-  els.linkedNoteTitle.value = initialTitle || '';
-  els.linkedNoteHideTitle.checked = false;
-  openModal(els.linkedNoteModal);
-  els.linkedNoteTitle.focus();
-  if (initialTitle) els.linkedNoteTitle.select();
-}
-
-function closeLinkedNoteModal() {
-  editor.clearWikiTrigger();
-  closeModal(els.linkedNoteModal);
-  if (state.activeDoc && !els.appShell.classList.contains('read-mode')) {
-    editor.focus();
-  }
-}
-
-async function submitLinkedNote({ openAfter = false } = {}) {
-  if (!state.activeDoc) return;
-  const title = els.linkedNoteTitle.value.trim();
-  if (!title) {
-    els.linkedNoteTitle.focus();
-    return showToast('Lütfen yeni not için bir başlık yaz');
-  }
-  const folder = els.linkedNoteFolder.value || 'Yazılar';
-  const hideTitle = els.linkedNoteHideTitle.checked;
-  try {
-    const created = await api('/api/doc', {
-      method: 'POST',
-      body: JSON.stringify({ folder, title, hideTitle }),
-    });
-    closeModal(els.linkedNoteModal);
-    editor.insertWikiLink(created.path, created.meta.title);
-    await flushSave();
-    await refreshTree();
-    if (openAfter) {
-      showDoc(created);
-      showToast(`"${created.meta.title}" oluşturuldu ve bağlandı`);
-      if (hideTitle) editor.focus();
-    } else {
-      showToast(`"${created.meta.title}" bağlandı`);
-    }
-  } catch (err) {
-    showToast(`Oluşturulamadı: ${err.message}`);
-  }
-}
-
-async function handleWikiLinkClick(target) {
-  const norm = String(target || '').trim().replace(/\.md$/i, '').toLocaleLowerCase('tr');
-  if (!norm) return;
-  const hit = (state.allDocs || []).find((d) => {
-    const p = d.path.toLocaleLowerCase('tr');
-    const pNoExt = p.replace(/\.md$/i, '');
-    const base = pNoExt.split('/').pop();
-    return p === norm || pNoExt === norm || base === norm || d.title.toLocaleLowerCase('tr') === norm;
-  });
-  if (hit) {
-    await openDoc(hit.path);
-    return;
-  }
-  const targetFolder = state.activeDoc?.folder || getDefaultWritingFolder();
-  const folderLabel = targetFolder ? `"${targetFolder}" klasöründe` : 'Ana klasörde';
-  const ok = await openConfirmDialog({
-    title: 'Yeni Not Oluştur',
-    message: `"${target}" adlı bir not henüz yok. ${folderLabel} yeni bir not oluşturulsun mu?`,
-    confirmText: 'Oluştur',
-  });
-  if (ok) {
-    const created = await api('/api/doc', {
-      method: 'POST',
-      body: JSON.stringify({ folder: targetFolder, title: target, hideTitle: false }),
-    });
-    await refreshTree();
-    showDoc(created);
-  }
-}
-
-async function refreshBacklinks(docPath) {
-  if (!els.dockBacklinks || !docPath) return;
-  try {
-    const data = await api(`/api/backlinks?path=${encodeURIComponent(docPath)}`);
-    const list = data.backlinks || [];
-    state.backlinks = list;
-    if (!list.length) {
-      els.dockBacklinks.hidden = true;
-      els.backlinksList.hidden = true;
-      return;
-    }
-    els.dockBacklinks.hidden = false;
-    els.backlinksCountText.textContent = `Bağlantılar (${list.length})`;
-    els.backlinksList.innerHTML = '';
-    for (const item of list) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'backlink-item';
-      btn.innerHTML = `<strong>${escapeHtml(item.title)}</strong><small>${escapeHtml(item.snippet || item.folder)}</small>`;
-      btn.addEventListener('click', () => {
-        els.backlinksList.hidden = true;
-        openDoc(item.path);
-      });
-      els.backlinksList.appendChild(btn);
-    }
-  } catch {
-    els.dockBacklinks.hidden = true;
-  }
-}
-
 function triggerDownload(url) {
   const a = document.createElement('a');
   a.href = url;
@@ -2005,35 +1845,6 @@ function bindUI() {
   });
 
   els.btnTodayJournal.addEventListener('click', () => openJournalDate(state.today));
-  els.btnCancelLinkedNote.addEventListener('click', closeLinkedNoteModal);
-  els.btnCreateLinkStay.addEventListener('click', () => submitLinkedNote({ openAfter: false }));
-  els.btnCreateLinkOpen.addEventListener('click', () => submitLinkedNote({ openAfter: true }));
-  els.linkedNoteTitle.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) {
-      e.preventDefault();
-      submitLinkedNote({ openAfter: true });
-    } else if (e.key === 'Enter') {
-      e.preventDefault();
-      submitLinkedNote({ openAfter: false });
-    }
-  });
-  els.linkedNoteModal.querySelector('[data-close-modal="linkedNoteModal"]')?.addEventListener('click', () => {
-    editor.clearWikiTrigger();
-  });
-  els.linkedNoteModal.addEventListener('click', (e) => {
-    if (e.target === els.linkedNoteModal) editor.clearWikiTrigger();
-  });
-  els.btnBacklinksToggle.addEventListener('click', (e) => {
-    e.stopPropagation();
-    els.backlinksList.hidden = !els.backlinksList.hidden;
-  });
-  document.addEventListener('click', (e) => {
-    if (!e.target.closest('.backlinks-wrap') && els.backlinksList) {
-      if ((state.config?.metaDockLayout || 'horizontal') === 'horizontal') {
-        els.backlinksList.hidden = true;
-      }
-    }
-  });
   els.emptyTodayBtn.addEventListener('click', () => openJournalDate(state.today));
   els.emptyNewBtn.addEventListener('click', () => openNewNoteModal({ type: 'writing', folder: getDefaultWritingFolder() }));
   els.btnNewDoc.addEventListener('click', () => openNewNoteModal());
@@ -2497,14 +2308,7 @@ function bindUI() {
 
     // Genel klavye kısayolları (özelleştirilebilir)
     const s = state.shortcuts;
-    if (matchesShortcut(e, s.insertLinkedNote)) {
-      e.preventDefault();
-      if (!state.activeDoc) return showToast('İçinde yeni not açmak için önce bir yazı aç');
-      if (els.appShell.classList.contains('read-mode')) setAppMode('wysiwyg');
-      if (editor.mode !== 'wysiwyg') setAppMode('wysiwyg');
-      const selText = editor.getSelectedText();
-      openLinkedNoteModal({ fromWiki: false, initialTitle: selText });
-    } else if (matchesShortcut(e, s.quickSearch)) {
+    if (matchesShortcut(e, s.quickSearch)) {
       e.preventDefault();
       openSearchModal();
     } else if (matchesShortcut(e, s.todayJournal)) {
@@ -2530,7 +2334,6 @@ function bindUI() {
       else if (notebooks.isContextMenuOpen()) notebooks.closeContextMenu();
       else if (els.moveItemModal && !els.moveItemModal.hidden) closeModal(els.moveItemModal);
       else if (els.inputPromptModal && !els.inputPromptModal.hidden) settleInputPrompt(null);
-      else if (!els.linkedNoteModal.hidden) closeLinkedNoteModal();
       else if (!els.folderModal.hidden) closeModal(els.folderModal);
       else if (!els.searchModal.hidden) closeModal(els.searchModal);
       else if (!els.newNoteModal.hidden) closeModal(els.newNoteModal);

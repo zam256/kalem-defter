@@ -287,17 +287,6 @@
             </div>
           </div>
 
-          <div class="dock-field dock-backlinks" id="dockBacklinks" hidden>
-            <span class="dock-field-label">Bağlanan Notlar</span>
-            <div class="backlinks-wrap">
-              <button type="button" class="backlinks-trigger" id="btnBacklinksToggle">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
-                <span id="backlinksCountText">Bağlantılar (0)</span>
-              </button>
-              <div class="backlinks-list" id="backlinksList" hidden></div>
-            </div>
-          </div>
-
           <div class="dock-actions">
             <span class="dock-field-label">Başlık &amp; Görünüm</span>
             <div class="dock-action-row">
@@ -612,37 +601,6 @@
 
   <!-- Yumuşak Özel İmleç (Smooth Caret) -->
   <div class="smooth-caret" id="smoothCaret" hidden aria-hidden="true"></div>
-
-  <!-- Not İçinde Bağlı Yeni Not Oluştur Modalı ([[ veya Ctrl+Alt+B) -->
-  <div class="modal-backdrop" id="linkedNoteModal" hidden>
-    <div class="modal-card" style="max-width: 500px;">
-      <div class="modal-head">
-        <h3>Bağlı Yeni Not Oluştur</h3>
-        <button class="icon-btn" data-close-modal="linkedNoteModal" aria-label="Kapat">✕</button>
-      </div>
-      <div class="modal-body">
-        <p class="panel-hint">Yeni bir not açar ve bu yazının tam imleç konumuna tıklanabilir bağlantı ekler.</p>
-        <div class="form-field">
-          <label for="linkedNoteTitle">Yeni Notun Başlığı</label>
-          <input type="text" id="linkedNoteTitle" placeholder="Örn. Bölüm 2 Fikirleri, Kitap Özeti...">
-        </div>
-        <div class="form-field">
-          <label for="linkedNoteFolder">Klasör</label>
-          <select id="linkedNoteFolder"></select>
-        </div>
-        <label class="inline-check">
-          <input type="checkbox" id="linkedNoteHideTitle">
-          <span>Sayfada başlık gizli başlasın</span>
-        </label>
-      </div>
-      <div class="modal-foot">
-        <span style="margin-right:auto; font-size:11.5px; color:var(--text-muted); align-self:center;">Enter: bağla · Ctrl+Enter: içine gir</span>
-        <button type="button" class="btn btn-secondary" id="btnCancelLinkedNote">Vazgeç</button>
-        <button type="button" class="btn btn-secondary" id="btnCreateLinkStay">Oluştur ve Bağla</button>
-        <button type="button" class="btn btn-accent" id="btnCreateLinkOpen">Oluştur ve İçine Gir</button>
-      </div>
-    </div>
-  </div>
 
   <!-- Metin Giriş Modalı (window.prompt yerine) -->
   <div class="modal-backdrop" id="inputPromptModal" hidden>

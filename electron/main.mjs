@@ -458,20 +458,13 @@ async function runSmokeTest(win) {
           if (prevDockAttr) stage.setAttribute('data-dock', prevDockAttr);
           dock.hidden = Boolean(prevDockHidden);
         }
-        const probeLink = document.createElement('a');
-        probeLink.className = 'wiki-link';
-        probeLink.textContent = 'Test';
-        document.getElementById('editorSurface')?.appendChild(probeLink);
-        const wikiStyle = getComputedStyle(probeLink);
-        const wikiBg = wikiStyle.backgroundColor;
-        const wikiColor = wikiStyle.color;
-        const wikiPad = wikiStyle.paddingLeft;
-        const wikiBorder = wikiStyle.borderBottomWidth;
-        probeLink.remove();
-        const wikiLinkPlainBlue =
-          (wikiBg === 'rgba(0, 0, 0, 0)' || wikiBg === 'transparent') &&
-          wikiPad === '0px' &&
-          wikiBorder === '0px';
+        const backlinksRes = await window.desktopApi.request('/api/backlinks?path=x.md');
+        const linkedNotesRemoved =
+          !document.getElementById('linkedNoteModal') &&
+          !document.getElementById('dockBacklinks') &&
+          !document.getElementById('btnBacklinksToggle') &&
+          !document.getElementById('backlinksList') &&
+          backlinksRes?.status === 404;
         return {
           isDesktop: Boolean(window.desktopApi?.isDesktop),
           kalemReady: Boolean(window.__kalemReady),
@@ -497,8 +490,7 @@ async function runSmokeTest(win) {
           settingsFoldersHierarchyOk,
           a4PaginationOk,
           a4PaginationInfo,
-          wikiLinkPlainBlue,
-          wikiColor,
+          linkedNotesRemoved,
           customSelectCount,
           fontPickerOk,
           fontOptionHeight,
@@ -533,7 +525,7 @@ async function runSmokeTest(win) {
       report.captureAndInboxRemoved &&
       report.settingsFoldersHierarchyOk &&
       report.a4PaginationOk &&
-      report.wikiLinkPlainBlue &&
+      report.linkedNotesRemoved &&
       report.customSelectCount >= 3 &&
       report.fontPickerOk &&
       report.alignBtnExists &&

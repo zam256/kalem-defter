@@ -8,7 +8,6 @@ export const SHORTCUT_DEFS = [
   { id: 'quickSearch', group: 'Genel', label: 'Hızlı Arama & Geçiş', defaultCombo: 'Ctrl+K' },
   { id: 'todayJournal', group: 'Genel', label: 'Bugünün Günlüğü', defaultCombo: 'Ctrl+Shift+J' },
   { id: 'newNote', group: 'Genel', label: 'Yeni Not Oluştur', defaultCombo: 'Ctrl+Alt+N' },
-  { id: 'insertLinkedNote', group: 'Genel', label: 'İçinde Bağlı Yeni Not Oluştur', defaultCombo: 'Ctrl+Alt+B' },
   { id: 'zenMode', group: 'Genel', label: 'Odak (Zen) Modu', defaultCombo: 'Ctrl+Shift+F' },
   { id: 'toggleReadMode', group: 'Genel', label: 'Okuma Modu / A4 Yaz', defaultCombo: 'Ctrl+Shift+R' },
   { id: 'save', group: 'Genel', label: 'Kaydet', defaultCombo: 'Ctrl+S' },

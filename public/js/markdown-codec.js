@@ -54,18 +54,11 @@ function sanitizeInlineHtml(raw = '') {
 
   let s = String(raw);
   // İzin verilen açılış/kapanış etiketleri
-  s = s.replace(/<(\/?)(strong|b|em|i|u|s|del|mark|code|span|a)(\s+[^>]*)?>/gi, (full, slash, tagName, attrs = '') => {
+  s = s.replace(/<(\/?)(strong|b|em|i|u|s|del|mark|code|span)(\s+[^>]*)?>/gi, (full, slash, tagName, attrs = '') => {
     const tag = tagName.toLowerCase();
     const normTag = tag === 'b' ? 'strong' : tag === 'i' ? 'em' : tag === 'del' ? 's' : tag;
     if (slash) {
       return protect(`</${normTag}>`);
-    }
-    if (normTag === 'a') {
-      const wm = /data-wiki-target=["']([^"']+)["']/i.exec(attrs);
-      if (wm) {
-        return protect(`<a class="wiki-link" data-wiki-target="${escapeHtml(wm[1])}" contenteditable="false">`);
-      }
-      return '';
     }
     if (normTag === 'span') {
       const kept = [];
@@ -85,19 +78,6 @@ function sanitizeInlineHtml(raw = '') {
 
   // Backtick kod
   s = s.replace(/`([^`\n]+)`/g, (_, code) => protect(`<code>${escapeHtml(code)}</code>`));
-
-  // Wiki bağlantıları: [[hedef|etiket]] veya [[hedef]]
-  s = s.replace(/\[\[([^\]|]+)\|([^\]]+)\]\]/g, (_, target, label) => {
-    const t = target.trim();
-    const l = label.trim();
-    return protect(`<a class="wiki-link" data-wiki-target="${escapeHtml(t)}" contenteditable="false">${escapeHtml(l)}</a>`);
-  });
-  s = s.replace(/\[\[([^\]]+)\]\]/g, (_, target) => {
-    const t = target.trim();
-    const noExt = t.replace(/\.md$/i, '');
-    const display = noExt.includes('/') ? noExt.split('/').pop() : noExt;
-    return protect(`<a class="wiki-link" data-wiki-target="${escapeHtml(t)}" contenteditable="false">${escapeHtml(display)}</a>`);
-  });
 
   // Kalan HTML karakterlerini escape et (korunanlar zaten \u0001T..\u0001)
   s = s.replace(/&(?!amp;|lt;|gt;|quot;|#39;|nbsp;)/g, '&amp;');
@@ -303,15 +283,6 @@ function inlineNodeToMarkdown(node) {
     if (safeFont) attrs.push(`data-font="${safeFont}"`);
     if (attrs.length > 0) {
       return `<span ${attrs.join(' ')}>${inner}</span>`;
-    }
-    return inner;
-  }
-  if (tag === 'a') {
-    const wikiTarget = node.getAttribute('data-wiki-target');
-    if (wikiTarget) {
-      const noExt = wikiTarget.replace(/\.md$/i, '');
-      const base = noExt.includes('/') ? noExt.split('/').pop() : noExt;
-      return inner === base || inner === wikiTarget ? `[[${wikiTarget}]]` : `[[${wikiTarget}|${inner}]]`;
     }
     return inner;
   }

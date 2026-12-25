@@ -1,6 +1,6 @@
 # Kalem & Defter
 
-Çevrimdışı çalışan, yerel Markdown tabanlı günlük ve metin editörü (Electron). Sıcak kehribar teması, A4 sayfa düzeni, klasör ağacı, wiki bağlantıları, sürüm geçmişi, DOCX/PDF/ZIP dışa aktarma ve hem yerleşik açık kaynak fontları hem de işletim sisteminizdeki tüm fontları destekler.
+Çevrimdışı çalışan, yerel Markdown tabanlı günlük ve metin editörü (Electron). Sıcak kehribar teması, A4 sayfa düzeni, klasör ağacı, sürüm geçmişi, DOCX/PDF/ZIP dışa aktarma ve hem yerleşik açık kaynak fontları hem de işletim sisteminizdeki tüm fontları destekler.
 
 ## Öne Çıkan Özellikler
 
@@ -8,7 +8,7 @@
 - **Sistem Fontlarına Erişim:** Windows, macOS ve Linux'ta yüklü tüm sistem yazı tiplerini otomatik olarak algılar ve arama destekli font menüsünde sunar.
 - **A4 Yazım, Ham Markdown ve Okuma Modu:** Canlı A4 sayfa kılavuzları, odak (Zen) modu ve daktilo kaydırma desteği.
 - **Dışa Aktarma:** Tek yazı veya tüm klasörü `.md`, A4 `.docx`, A4 `.pdf` veya `.zip` olarak dışa aktarabilirsiniz.
-- **Klasör Ağacı ve Wiki Bağlantıları:** İç içe klasörler, özel sıralama, sürükle-bırak taşıma, `[[not]]` bağlantıları ve geri bağlantılar.
+- **Klasör Ağacı:** İç içe klasörler, özel sıralama ve sürükle-bırak taşıma.
 - **Güvenli Yerel Depolama:** Tüm notlar düz `.md` dosyaları olarak seçtiğiniz klasörde saklanır. Silinen öğeler çöp kutusuna gider; sürüm geçmişi otomatik kaydedilir.
 
 ## Kurulum — Seçenek 1: Hazır Kurulum Paketi (Önerilen)
