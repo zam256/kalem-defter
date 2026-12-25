@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { createBackend, getDefaultVaultRoot } from '../lib/backend.mjs';
-import { scanVault, writeDoc } from '../lib/vault.mjs';
+import { ensureVaultStructure, scanVault, writeDoc } from '../lib/vault.mjs';
 
 async function main() {
   const tempVault = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-defter-test-'));
@@ -156,24 +156,54 @@ async function main() {
       body: JSON.stringify({ path: moved.path, id: hist.versions[0].id }),
     });
 
-    // 7. Bugünün günlüğü (rakamsız Türkçe ay klasörü!) + aynı güne ek günlük notu
+    // 7. Bugünün günlüğü (doğrudan Günlükler/ altında düz yapı!) + aynı güne ek günlük notu
     const jToday = await reqJson('/api/journal/today', {
       method: 'POST',
       body: JSON.stringify({}),
     });
     assert.equal(jToday.created, true);
-    assert.ok(/^Günlükler\/\d{4}\/[A-ZÇĞİÖŞÜa-zçğıöşü]+\/\d{4}-\d{2}-\d{2}\.md$/.test(jToday.doc.path), `Ay klasöründe sayı olmamalı: ${jToday.doc.path}`);
+    assert.ok(/^Günlükler\/\d{4}-\d{2}-\d{2}\.md$/.test(jToday.doc.path), `Günlük doğrudan Günlükler/ altında olmalı: ${jToday.doc.path}`);
     assert.ok(/\d{4}/.test(jToday.doc.meta.title), 'Günlük başlığı Türkçe tarih içermeli');
 
-    // 7a. Ay klasörleri kronolojik sıralanmalı (Ocak -> Şubat -> Aralık)
+    // 7a. Günlükler alt klasörsüz doğrudan Günlükler/ altında yeniden eskiye sıralanmalı
     await reqJson('/api/journal/date', { method: 'POST', body: JSON.stringify({ date: '2026-01-15' }) });
     await reqJson('/api/journal/date', { method: 'POST', body: JSON.stringify({ date: '2026-02-10' }) });
     await reqJson('/api/journal/date', { method: 'POST', body: JSON.stringify({ date: '2026-12-22' }) });
     const treeData = await reqJson('/api/tree');
     const jRoot = treeData.tree.find((n) => n.name === 'Günlükler');
-    const y2026 = jRoot?.children?.find((n) => n.name === '2026');
-    const monthNames = (y2026?.children || []).map((c) => c.name);
-    assert.deepEqual(monthNames, ['Ocak', 'Şubat', 'Aralık'], `Kronolojik ay sırası bekleniyordu: ${monthNames.join(', ')}`);
+    assert.equal(jRoot?.hasSubfolders, false, 'Günlükler altında yıl/ay alt klasörü oluşmamalı');
+    const jChildNames = (jRoot?.children || []).filter((c) => c.type === 'doc').map((c) => c.name);
+    for (const expected of ['2026-12-22.md', '2026-02-10.md', '2026-01-15.md']) {
+      assert.ok(jChildNames.includes(expected), `${expected} doğrudan Günlükler/ altında olmalı`);
+    }
+    assert.ok(
+      jChildNames.indexOf('2026-12-22.md') < jChildNames.indexOf('2026-02-10.md') &&
+        jChildNames.indexOf('2026-02-10.md') < jChildNames.indexOf('2026-01-15.md'),
+      `Günlükler yeniden eskiye sıralanmalı: ${jChildNames.join(', ')}`
+    );
+
+    // 7a-mig. Eski yıl/ay klasörlü günlüklerin kayıpsız düzleştirilmesi (Mart ve 01-Ocak)
+    const migVault = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-defter-jmig-'));
+    try {
+      await fs.mkdir(path.join(migVault, 'Günlükler/2025/Mart'), { recursive: true });
+      await fs.mkdir(path.join(migVault, 'Günlükler/2024/01-Ocak'), { recursive: true });
+      await writeDoc(migVault, 'Günlükler/2025/Mart/2025-03-10.md', {
+        meta: { title: '10 Mart 2025', date: '2025-03-10', isJournal: true },
+        body: 'Mart günlüğü içeriği.',
+      });
+      await writeDoc(migVault, 'Günlükler/2024/01-Ocak/2024-01-05.md', {
+        meta: { title: '5 Ocak 2024', date: '2024-01-05', isJournal: true },
+        body: 'Ocak günlüğü içeriği.',
+      });
+      await ensureVaultStructure(migVault, { force: true });
+      const flatEntries = await fs.readdir(path.join(migVault, 'Günlükler'));
+      assert.ok(flatEntries.includes('2025-03-10.md'), '2025-03-10.md Günlükler/ altına taşınmalı');
+      assert.ok(flatEntries.includes('2024-01-05.md'), '2024-01-05.md Günlükler/ altına taşınmalı');
+      assert.ok(!flatEntries.includes('2025'), 'Boş 2025 klasörü silinmeli');
+      assert.ok(!flatEntries.includes('2024'), 'Boş 2024 klasörü silinmeli');
+    } finally {
+      await fs.rm(migVault, { recursive: true, force: true });
+    }
 
     // 7b. Kaldırılan /api/doc/suggest-title uç noktası 404 dönmeli
     const suggestRemoved = await req('/api/doc/suggest-title', {
@@ -280,32 +310,28 @@ async function main() {
       assert.equal(removedRes.status, 404, `${m} ${u} 404 dönmeli`);
     }
 
-    // 12. Gelen Kutusu & Geri Bağlantılar ([[wiki-link]])
-    const inboxDoc = await reqJson('/api/doc', {
+    // 12. Gelen Kutusu kaldırılmış olmalı & Geri Bağlantılar ([[wiki-link]])
+    const treeNoInbox = await reqJson('/api/tree');
+    assert.ok(!treeNoInbox.folders.includes('Gelen Kutusu'), 'Gelen Kutusu otomatik oluşturulmamalı');
+    assert.equal(treeNoInbox.stats.inboxCount, undefined, 'stats.inboxCount kaldırılmış olmalı');
+
+    const linkSourceDoc = await reqJson('/api/doc', {
       method: 'POST',
       body: JSON.stringify({
-        folder: 'Gelen Kutusu',
+        folder: 'Yazılar',
         hideTitle: true,
-        title: 'Hızlı Fikir',
+        title: 'Bağlantı Notu',
         body: `Bu not [[${moved.path}|Lora Test Yazısı]] belgesine bağlanıyor.`,
       }),
     });
-    const treeWithInbox = await reqJson('/api/tree');
-    assert.equal(treeWithInbox.stats.inboxCount, 1, 'Gelen Kutusu sayacı 1 olmalı');
-    assert.ok(treeWithInbox.docs.length >= 3, 'docs özeti dönmeli');
+    const treeWithLinks = await reqJson('/api/tree');
+    assert.ok(treeWithLinks.docs.length >= 3, 'docs özeti dönmeli');
 
     const backRes = await reqJson(`/api/backlinks?path=${encodeURIComponent(moved.path)}`);
-    assert.ok(backRes.backlinks.some((b) => b.path === inboxDoc.path), 'Geri bağlantı bulunmalı');
+    assert.ok(backRes.backlinks.some((b) => b.path === linkSourceDoc.path), 'Geri bağlantı bulunmalı');
 
-    const inboxDocxExp = await backend.exportDocx(inboxDoc.path);
-    assert.ok(inboxDocxExp.buffer.length > 1000);
-
-    await reqJson('/api/doc/move', {
-      method: 'PATCH',
-      body: JSON.stringify({ path: inboxDoc.path, toFolder: 'Yazılar' }),
-    });
-    const treeAfterTriage = await reqJson('/api/tree');
-    assert.equal(treeAfterTriage.stats.inboxCount, 0, 'Sınıflandırıldıktan sonra Gelen Kutusu 0 olmalı');
+    const linkSourceDocxExp = await backend.exportDocx(linkSourceDoc.path);
+    assert.ok(linkSourceDocxExp.buffer.length > 1000);
 
     // 13. Özelleştirilebilir kısayollar kalıcılığı
     const savedSc = await reqJson('/api/config', {
@@ -317,9 +343,9 @@ async function main() {
     assert.equal(readSc.config.shortcuts.quickSearch, 'Ctrl+Shift+P');
     await reqJson('/api/config', { method: 'PUT', body: JSON.stringify({ shortcuts: {} }) });
 
-    // 14. Akıllı sistem klasörü koruması (Gelen Kutusu & Günlükler kilitli, Yazılar tamamen özgür)
+    // 14. Akıllı sistem klasörü koruması (Günlükler kilitli, Yazılar tamamen özgür)
     const sysTree = await reqJson('/api/tree');
-    for (const sysName of ['Gelen Kutusu', 'Günlükler']) {
+    for (const sysName of ['Günlükler']) {
       const node = sysTree.tree.find((n) => n.name === sysName);
       assert.equal(node?.isSystem, true, `${sysName} isSystem=true olmalı`);
 
@@ -503,12 +529,6 @@ async function main() {
     assert.ok(directSubDoc.path.startsWith('Yazılar/Denemeler/'), `Alt klasöre gitmeli: ${directSubDoc.path}`);
     assert.equal(directSubDoc.body.trim(), 'Alt klasör doğrudan notu.');
 
-    const explicitInboxDoc = await reqJson('/api/doc', {
-      method: 'POST',
-      body: JSON.stringify({ folder: 'Gelen Kutusu', hideTitle: true, body: 'Hızlı yakala.' }),
-    });
-    assert.ok(explicitInboxDoc.path.startsWith('Gelen Kutusu/'), `Açık klasör öncelikli olmalı: ${explicitInboxDoc.path}`);
-
     const directRootDoc = await reqJson('/api/doc', {
       method: 'POST',
       body: JSON.stringify({ folder: '', title: 'DogrudanKok', hideTitle: false, body: 'Kök notu.' }),
@@ -534,7 +554,7 @@ async function main() {
     });
 
     // Kök klasör özel sıralaması (sistem klasörleri dahil)
-    const customRootOrder = ['HedefD', 'Günlükler', 'KatmanA', 'Gelen Kutusu', 'Yazılar'];
+    const customRootOrder = ['HedefD', 'Günlükler', 'KatmanA', 'Yazılar'];
     await reqJson('/api/folders/order', {
       method: 'PUT',
       body: JSON.stringify({ parent: '', order: customRootOrder }),
@@ -606,7 +626,7 @@ async function main() {
     });
     assert.equal(alignedSaved.meta.textAlign, 'justify', 'meta.textAlign kalıcı olmalı');
 
-    // Ayrı kasada force=1 ile sistem klasörü (Gelen Kutusu) silme ve geri yaratılmama doğrulaması
+    // Ayrı kasada force=1 ile sistem klasörü (Günlükler) silme ve geri yaratılmama doğrulaması
     const sysDelVault = await fs.mkdtemp(path.join(os.tmpdir(), 'kalem-defter-sysdel-'));
     try {
       const sysCfg = path.join(sysDelVault, '.sys-cfg.json');
@@ -614,22 +634,22 @@ async function main() {
       await sysBackend.ensureInitialized();
       const forceDel = await sysBackend.handleApiRequest({
         method: 'DELETE',
-        url: `/api/folders?path=${encodeURIComponent('Gelen Kutusu')}&force=1&permanent=1`,
+        url: `/api/folders?path=${encodeURIComponent('Günlükler')}&force=1&permanent=1`,
       });
       assert.equal(forceDel.ok, true, 'force=1 ile sistem klasörü silinebilmeli');
-      assert.ok(forceDel.data.deletedSystemFolders.includes('Gelen Kutusu'));
+      assert.ok(forceDel.data.deletedSystemFolders.includes('Günlükler'));
       await sysBackend.ensureInitialized();
       const afterTree = await sysBackend.handleApiRequest({ method: 'GET', url: '/api/tree' });
-      assert.ok(!afterTree.data.folders.includes('Gelen Kutusu'), 'Silinen sistem klasörü geri yaratılmamalı');
+      assert.ok(!afterTree.data.folders.includes('Günlükler'), 'Silinen sistem klasörü geri yaratılmamalı');
 
       // Geri oluşturma
       const restoreSys = await sysBackend.handleApiRequest({
         method: 'POST',
         url: '/api/folders',
-        body: JSON.stringify({ parent: '', name: 'Gelen Kutusu' }),
+        body: JSON.stringify({ parent: '', name: 'Günlükler' }),
       });
       assert.equal(restoreSys.ok, true);
-      assert.ok(!restoreSys.data.deletedSystemFolders?.includes('Gelen Kutusu'));
+      assert.ok(!restoreSys.data.deletedSystemFolders?.includes('Günlükler'));
     } finally {
       await fs.rm(sysDelVault, { recursive: true, force: true });
     }

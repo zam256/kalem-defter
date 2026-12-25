@@ -15,7 +15,6 @@ contextBridge.exposeInMainWorld('desktopApi', {
     ipcRenderer.invoke('api:export', { kind, ...params }),
   exportPdf: (suggestedName) =>
     ipcRenderer.invoke('app:export-pdf', { suggestedName }),
-  print: () => ipcRenderer.invoke('app:print'),
   pickVaultFolder: (defaultPath) =>
     ipcRenderer.invoke('dialog:pick-vault-folder', { defaultPath }),
   onFlushBeforeClose: (cb) => {

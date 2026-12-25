@@ -6,7 +6,6 @@
 export const SHORTCUT_DEFS = [
   // Genel
   { id: 'quickSearch', group: 'Genel', label: 'Hızlı Arama & Geçiş', defaultCombo: 'Ctrl+K' },
-  { id: 'quickCapture', group: 'Genel', label: 'Hızlı Yakala (Gelen Kutusu)', defaultCombo: 'Ctrl+Shift+N' },
   { id: 'todayJournal', group: 'Genel', label: 'Bugünün Günlüğü', defaultCombo: 'Ctrl+Shift+J' },
   { id: 'newNote', group: 'Genel', label: 'Yeni Not Oluştur', defaultCombo: 'Ctrl+Alt+N' },
   { id: 'insertLinkedNote', group: 'Genel', label: 'İçinde Bağlı Yeni Not Oluştur', defaultCombo: 'Ctrl+Alt+B' },

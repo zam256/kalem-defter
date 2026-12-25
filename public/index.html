@@ -37,21 +37,6 @@
           </svg>
           <span>Bugünün Günlüğü</span>
         </button>
-        <div class="quick-dual-row">
-          <button class="quick-mini-btn" id="btnQuickCapture" title="Aklına geleni hemen yakala (Ctrl+Shift+N)">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M13 2L3 14h9l-1 8 10-12h-9l1-8z"/>
-            </svg>
-            <span>Yakala</span>
-          </button>
-          <button class="quick-mini-btn" id="btnOpenInbox" title="Sınıflandırılmamış notlar">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>
-            </svg>
-            <span>Gelen</span>
-            <span class="badge-count" id="inboxCountBadge" hidden>0</span>
-          </button>
-        </div>
         <button class="sidebar-search-btn" id="btnQuickSearch">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
@@ -223,10 +208,6 @@
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><path d="M9 15h6"/><path d="M9 11h2"/></svg>
                 <span>PDF olarak kaydet (A4 .pdf)</span>
               </button>
-              <button data-export="doc-print">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
-                <span>A4 Yazdır</span>
-              </button>
               <div class="dropdown-divider"></div>
               <div class="dropdown-caption">Bulunduğu Klasör</div>
               <button data-export="folder-docx">
@@ -267,7 +248,6 @@
           <option value="">Belge Fontu</option>
         </select>
         <div class="topbar-spacer"></div>
-        <button type="button" class="btn btn-secondary" id="btnReadPrint" style="padding:5px 10px; font-size:12px;">A4 Yazdır</button>
         <button type="button" class="btn btn-accent" id="btnExitReadMode" style="padding:5px 12px; font-size:12px;">Yazmaya Dön (A4)</button>
       </div>
 
@@ -277,7 +257,6 @@
           <div class="dock-field">
             <div class="dock-field-head">
               <span class="dock-field-label">Klasör</span>
-              <span class="inbox-pill-badge" id="inboxBadgeDock" hidden title="Sınıflandırılmak için klasör menüsünden hedef seç">Sınıflandır</span>
             </div>
             <label class="meta-pill" id="docFolderPill" title="Klasöre taşı">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
@@ -324,9 +303,6 @@
             <div class="dock-action-row">
               <button type="button" class="dock-icon-btn" id="btnToggleTitle" title="Sayfada başlığı göster / gizle" aria-label="Başlığı göster veya gizle">
                 <span style="font-family:'Lora',Georgia,serif; font-weight:700; font-size:13px; line-height:1;">H</span>
-              </button>
-              <button type="button" class="dock-icon-btn" id="btnQuickPrint" title="A4 Yazdır / PDF Kaydet (Ctrl+P)" aria-label="A4 Yazdır">
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="6 9 6 2 18 2 18 9"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
               </button>
               <button type="button" class="dock-icon-btn" id="btnToggleDockLayout" title="Dikey çubuğa geç" aria-label="Çubuk yönünü değiştir">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" id="dockLayoutIcon">
@@ -486,7 +462,7 @@
             <span class="journal-path-badge" id="newJournalPathBadge">Günlükler/</span>
           </div>
           <div class="journal-exists-box" id="journalExistsBox" hidden>
-            <div class="journal-exists-text">Bu tarih için zaten bir günlük sayfası var. Mevcut günlüğü açabilir veya aynı gün klasörüne ek bir günlük notu ekleyebilirsin.</div>
+            <div class="journal-exists-text">Bu tarih için zaten bir günlük sayfası var. Mevcut günlüğü açabilir veya Günlükler klasörüne aynı gün için ek bir günlük notu ekleyebilirsin.</div>
             <div class="journal-exists-actions">
               <button type="button" class="btn btn-secondary" id="btnOpenExistingJournal" style="padding:5px 10px; font-size:12px;">Mevcut Günlüğü Aç</button>
               <label class="inline-check">
@@ -529,7 +505,7 @@
             </span>
             <span class="type-card-copy">
               <strong>Günlük</strong>
-              <small>Bugünün tarih klasörünü aç veya yeni günlük oluştur</small>
+              <small>Bugünün günlüğünü aç veya yeni günlük notu oluştur</small>
             </span>
           </button>
         </div>
@@ -547,10 +523,10 @@
 
         <div id="folderJournalInfo" class="type-panel" hidden>
           <div class="journal-path-preview">
-            <span class="path-label">Otomatik tarih klasörü:</span>
+            <span class="path-label">Kayıt konumu:</span>
             <span class="journal-path-badge" id="folderJournalPathBadge">Günlükler/</span>
           </div>
-          <p class="panel-hint">Günlük kayıtları otomatik olarak yıl ve ay klasörlerinin altına günün tarihiyle yerleştirilir. Devam ederek bugünün günlüğünü açabilir veya ek günlük notu ekleyebilirsin.</p>
+          <p class="panel-hint">Günlük kayıtları doğrudan Günlükler klasörünün altına günün tarihiyle kaydedilir. Devam ederek bugünün günlüğünü açabilir veya yeni bir günlük notu oluşturabilirsin.</p>
         </div>
       </div>
       <div class="modal-foot">
@@ -664,31 +640,6 @@
         <button type="button" class="btn btn-secondary" id="btnCancelLinkedNote">Vazgeç</button>
         <button type="button" class="btn btn-secondary" id="btnCreateLinkStay">Oluştur ve Bağla</button>
         <button type="button" class="btn btn-accent" id="btnCreateLinkOpen">Oluştur ve İçine Gir</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- Hızlı Yakalama Kutusu (Ctrl+Shift+N) -->
-  <div class="modal-backdrop" id="captureModal" hidden>
-    <div class="modal-card" style="max-width: 500px;">
-      <div class="modal-head">
-        <h3>Hızlı Yakala</h3>
-        <button class="icon-btn" data-close-modal="captureModal" aria-label="Kapat">✕</button>
-      </div>
-      <div class="modal-body">
-        <p class="panel-hint">Açık yazından çıkmadan aklına geleni yaz. Otomatik olarak <strong>Gelen Kutusu</strong>'na düşer, sonra sakin zamanda sınıflandırırsın.</p>
-        <div class="form-field">
-          <textarea id="captureText" rows="5" placeholder="Aklına gelen fikir, cümle veya not..." style="font-family:var(--editor-font); font-size:16px; line-height:1.6;"></textarea>
-        </div>
-        <div class="form-field">
-          <label for="captureTags">Etiketler (isteğe bağlı, virgülle)</label>
-          <input type="text" id="captureTags" placeholder="fikir, kitap, sonra-oku">
-        </div>
-      </div>
-      <div class="modal-foot">
-        <span style="margin-right:auto; font-size:11.5px; color:var(--text-muted); align-self:center;">Ctrl+Enter ile hızlı kaydet</span>
-        <button type="button" class="btn btn-secondary" data-close-modal="captureModal">Vazgeç</button>
-        <button type="button" class="btn btn-accent" id="btnSaveCapture">Gelen Kutusu'na At</button>
       </div>
     </div>
   </div>

@@ -222,56 +222,6 @@ body.is-resizing-panes .sidebar {
   height: 16px;
 }
 
-.quick-dual-row {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
-}
-
-.quick-mini-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  padding: 6px 8px;
-  border-radius: 9px;
-  background: var(--bg-paper);
-  border: 1px solid var(--border-subtle);
-  color: var(--text-secondary);
-  font-size: 12px;
-  font-weight: 600;
-  transition: border-color 0.14s ease, background 0.14s ease, color 0.14s ease, transform 0.1s ease;
-}
-.quick-mini-btn:hover {
-  border-color: var(--border-strong);
-  color: var(--text-heading);
-  background: var(--bg-hover);
-}
-.quick-mini-btn:active {
-  transform: scale(0.97);
-}
-.quick-mini-btn svg {
-  width: 13.5px;
-  height: 13.5px;
-  color: var(--accent-copper);
-  flex-shrink: 0;
-}
-
-.inbox-pill-badge {
-  font-size: 10.5px;
-  font-weight: 700;
-  padding: 2px 7px;
-  border-radius: 99px;
-  background: var(--bg-surface);
-  color: var(--accent-copper-text);
-  border: 1px solid var(--border-strong);
-  white-space: nowrap;
-}
-.meta-pill.needs-triage {
-  border-color: var(--accent-amber);
-  background: var(--bg-surface-soft);
-}
-
 /* Not Bağlantıları (Wiki-link) & Geri Bağlantılar */
 .editor-surface a.wiki-link {
   display: inline;
@@ -668,9 +618,6 @@ body.is-resizing-panes .sidebar {
 }
 .nb-icon.is-journal {
   color: var(--accent-teal);
-}
-.nb-icon.is-inbox {
-  color: var(--accent-copper-text);
 }
 .nb-icon.is-doc {
   color: var(--text-muted);
@@ -1302,11 +1249,6 @@ body.is-resizing-panes .sidebar {
   min-width: 0;
   max-width: 100%;
 }
-.workspace-stage[data-dock="vertical"] .inbox-pill-badge {
-  flex-shrink: 0;
-  font-size: 10px;
-  padding: 1px 6px;
-}
 .workspace-stage[data-dock="vertical"] .meta-tags {
   width: 100%;
   min-width: 0;
@@ -1845,11 +1787,48 @@ body.is-resizing-panes .sidebar {
   cursor: default;
 }
 
-/* Ayarlar -> Klasörler Yönetim Listesi */
+/* Ayarlar -> Klasörler Hiyerarşik Yönetim Ağacı */
 .settings-manage-list {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+}
+.settings-folder-tree {
+  display: flex;
+  flex-direction: column;
   gap: 6px;
+}
+.settings-folder-branch {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.settings-folder-children {
+  position: relative;
+  margin-left: 16px;
+  padding-left: 14px;
+  border-left: 1.5px solid var(--border-default);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.settings-folder-children > .settings-folder-branch::before {
+  content: "";
+  position: absolute;
+  left: -14px;
+  top: 22px;
+  width: 12px;
+  height: 1.5px;
+  background: var(--border-default);
+}
+.settings-manage-section-title {
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--text-muted);
 }
 .settings-manage-row {
   display: flex;
@@ -1861,9 +1840,36 @@ body.is-resizing-panes .sidebar {
   background: var(--bg-app);
   border: 1px solid var(--border-subtle);
 }
+.settings-manage-row[data-depth="0"] {
+  background: var(--bg-paper);
+  border-color: var(--border-default);
+}
 .settings-manage-row.is-deleted {
   border-style: dashed;
   opacity: 0.85;
+}
+.settings-manage-main {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  flex: 1;
+}
+.settings-manage-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--accent-copper);
+}
+.settings-manage-icon.is-journal {
+  color: var(--accent-teal);
+}
+.settings-manage-icon svg {
+  width: 16px;
+  height: 16px;
 }
 .settings-manage-info {
   min-width: 0;
@@ -1882,6 +1888,9 @@ body.is-resizing-panes .sidebar {
 .settings-manage-info small {
   font-size: 11.5px;
   color: var(--text-secondary);
+}
+.settings-manage-parent {
+  color: var(--text-muted);
 }
 .settings-manage-actions {
   display: inline-flex;
@@ -2784,7 +2793,7 @@ body.is-resizing-panes .sidebar {
 }
 
 /* ============================================================================
-   A4 Baskı / Fotokopi & PDF Çıktısı (Ctrl+P veya "A4 Yazdır / PDF Kaydet")
+   A4 PDF Çıktısı (printToPDF)
    ============================================================================ */
 @page {
   size: A4 portrait;

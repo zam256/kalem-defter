@@ -11,13 +11,8 @@ import {
   resolveShortcuts,
 } from './shortcuts.js';
 
-const MONTH_NAMES = [
-  'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
-  'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
-];
-
 const WIDTH_MAP = { narrow: '600px', medium: '740px', wide: '920px', full: '1080px' };
-const SYSTEM_FOLDERS = new Set(['Gelen Kutusu', 'Günlükler']);
+const SYSTEM_FOLDERS = new Set(['Günlükler']);
 const PAGE_ZOOM_MIN = 50;
 const PAGE_ZOOM_MAX = 200;
 const PAGE_ZOOM_STEP = 10;
@@ -33,8 +28,8 @@ const state = {
   tree: [],
   folders: [],
   tags: [],
-  stats: { totalDocs: 0, totalWords: 0, todayWords: 0, streak: 0, trashCount: 0, inboxCount: 0 },
-  expandedFolders: new Set(['Gelen Kutusu', 'Günlükler', 'Yazılar']),
+  stats: { totalDocs: 0, totalWords: 0, todayWords: 0, streak: 0, trashCount: 0 },
+  expandedFolders: new Set(['Günlükler', 'Yazılar']),
   folderOrder: {},
   allDocs: [],
   backlinks: [],
@@ -67,9 +62,6 @@ const els = {
   btnThemeToggle: $('btnThemeToggle'),
   btnSettings: $('btnSettings'),
   btnTodayJournal: $('btnTodayJournal'),
-  btnQuickCapture: $('btnQuickCapture'),
-  btnOpenInbox: $('btnOpenInbox'),
-  inboxCountBadge: $('inboxCountBadge'),
   btnQuickSearch: $('btnQuickSearch'),
   sidebar: $('sidebar'),
   sidebarScroll: $('sidebarScroll'),
@@ -99,9 +91,7 @@ const els = {
   readSizeVal: $('readSizeVal'),
   readLineSelect: $('readLineSelect'),
   readFontSelect: $('readFontSelect'),
-  btnReadPrint: $('btnReadPrint'),
   btnExitReadMode: $('btnExitReadMode'),
-  btnQuickPrint: $('btnQuickPrint'),
   btnToggleTitle: $('btnToggleTitle'),
   a4PageGuides: $('a4PageGuides'),
   paperZoomStage: $('paperZoomStage'),
@@ -126,7 +116,6 @@ const els = {
   docWorkspace: $('docWorkspace'),
   docFolderSelect: $('docFolderSelect'),
   docFolderPill: $('docFolderPill'),
-  inboxBadgeDock: $('inboxBadgeDock'),
   dockBacklinks: $('dockBacklinks'),
   btnBacklinksToggle: $('btnBacklinksToggle'),
   backlinksCountText: $('backlinksCountText'),
@@ -210,10 +199,6 @@ const els = {
   btnCancelLinkedNote: $('btnCancelLinkedNote'),
   btnCreateLinkStay: $('btnCreateLinkStay'),
   btnCreateLinkOpen: $('btnCreateLinkOpen'),
-  captureModal: $('captureModal'),
-  captureText: $('captureText'),
-  captureTags: $('captureTags'),
-  btnSaveCapture: $('btnSaveCapture'),
   inputPromptModal: $('inputPromptModal'),
   inputPromptTitle: $('inputPromptTitle'),
   inputPromptLabel: $('inputPromptLabel'),
@@ -776,12 +761,6 @@ async function refreshTree() {
 
   els.trashCountBadge.textContent = String(state.stats.trashCount || 0);
   els.trashCountBadge.hidden = !(state.stats.trashCount > 0);
-  const inboxN = state.stats.inboxCount || 0;
-  if (els.inboxCountBadge) {
-    els.inboxCountBadge.textContent = String(inboxN);
-    els.inboxCountBadge.hidden = !(inboxN > 0);
-  }
-  updateInboxDockBadge();
 
   populateFolderSelects();
   notebooks.renderAll();
@@ -812,13 +791,6 @@ function applyPageTextAlign(align) {
   }
 }
 
-function updateInboxDockBadge() {
-  const folder = state.activeDoc?.folder || '';
-  const inInbox = folder === 'Gelen Kutusu' || folder.startsWith('Gelen Kutusu/');
-  if (els.inboxBadgeDock) els.inboxBadgeDock.hidden = !inInbox;
-  if (els.docFolderPill) els.docFolderPill.classList.toggle('needs-triage', inInbox);
-}
-
 function showDoc(doc) {
   state.activeDoc = doc;
   state.dirty = false;
@@ -838,7 +810,6 @@ function showDoc(doc) {
   syncCustomSelect(els.docFolderSelect);
   applyTitleVisibility(doc.meta.hideTitle);
   applyPageTextAlign(doc.meta.textAlign || 'left');
-  updateInboxDockBadge();
   refreshBacklinks(doc.path);
   applyEditorTypography(doc.meta.font || state.config.defaultFont, doc.meta.fontSize || state.config.defaultFontSize, doc.meta.lineHeight || state.config.defaultLineHeight);
   editor.setMarkdown(doc.body || '');
@@ -894,9 +865,7 @@ function formatSaveTime(date = new Date()) {
 function journalFolderPreview(dateStr) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(dateStr || ''));
   if (!m) return 'Günlükler/';
-  const monthIdx = Math.max(0, Math.min(11, Number(m[2]) - 1));
-  const monthFolder = MONTH_NAMES[monthIdx];
-  return `Günlükler/${m[1]}/${monthFolder}/${dateStr}.md`;
+  return `Günlükler/${dateStr}.md`;
 }
 
 function scheduleSave() {
@@ -1018,7 +987,6 @@ async function moveFolderToFolder(folderPath, toFolder, opts = {}) {
         state.activeDoc.path = res.path + state.activeDoc.path.slice(folderPath.length);
         state.activeDoc.folder = res.path + state.activeDoc.folder.slice(folderPath.length);
         localStorage.setItem('kalem-defter:last-doc', state.activeDoc.path);
-        updateInboxDockBadge();
       }
       notebooks.remapExpanded(folderPath, res.path, toFolder);
       await syncActiveDocIfLinksUpdated(res);
@@ -1044,7 +1012,6 @@ async function moveDocumentToFolder(docPath, toFolder) {
       state.activeDoc.path = res.path;
       state.activeDoc.folder = toFolder;
       localStorage.setItem('kalem-defter:last-doc', res.path);
-      updateInboxDockBadge();
     }
     await syncActiveDocIfLinksUpdated(res);
     await refreshTree();
@@ -1422,7 +1389,7 @@ async function submitNewNote() {
       closeModal(els.newNoteModal);
       await refreshTree();
       showDoc(res.doc);
-      showToast(res.created ? 'Günlük tarih klasörüne oluşturuldu' : 'Mevcut günlük sayfası açıldı');
+      showToast(res.created ? 'Günlük notu Günlükler klasörüne oluşturuldu' : 'Mevcut günlük sayfası açıldı');
       editor.focus();
     } else {
       const userTitle = els.newDocTitle.value.trim();
@@ -1588,7 +1555,6 @@ function syncShortcutHints() {
   const s = state.shortcuts;
   const kbd = els.btnQuickSearch?.querySelector('kbd');
   if (kbd) kbd.textContent = s.quickSearch || '—';
-  if (els.btnQuickCapture) els.btnQuickCapture.title = `Aklına geleni hemen yakala (${s.quickCapture || '—'})`;
   if (els.btnTodayJournal) els.btnTodayJournal.title = `Bugünün günlüğü (${s.todayJournal || '—'})`;
   if (els.btnZen) els.btnZen.title = `Odak (Zen) Modu (${s.zenMode || '—'})`;
   if (els.btnModeRead) els.btnModeRead.title = `Ayarlanabilir okuma modu (${s.toggleReadMode || '—'})`;
@@ -1628,39 +1594,58 @@ function setSettingsTab(tab) {
   else if (valid === 'folders') renderFoldersSettings();
 }
 
-function collectFolderMetaList() {
-  const out = [];
-  function walk(nodes, depth) {
-    for (const n of nodes || []) {
-      if (n.type !== 'folder') continue;
-      out.push({
-        path: n.path,
-        name: n.name,
-        depth,
-        isSystem: Boolean(n.isSystem),
-        noteCount: n.noteCount || 0,
-      });
-      if (n.children?.length) walk(n.children, depth + 1);
-    }
-  }
-  walk(state.tree, 0);
-  return out;
-}
+const SETTINGS_FOLDER_ICONS = {
+  folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
+  folderOpen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v1"/><path d="M21 19H5l2.2-8h15.2L21 19z"/></svg>',
+  calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+};
 
-function renderFoldersSettings() {
-  if (!els.settingsFoldersList) return;
-  els.settingsFoldersList.innerHTML = '';
-  const list = collectFolderMetaList();
-  for (const f of list) {
+function renderFolderTreeBranch(nodes, depth) {
+  const frag = document.createDocumentFragment();
+  for (const node of nodes || []) {
+    if (node.type !== 'folder') continue;
+    const childFolders = (node.children || []).filter((c) => c.type === 'folder');
+    const hasSubfolders = childFolders.length > 0;
+    const isSys = Boolean(node.isSystem);
+    const parentPath = parentFolderOf(node.path);
+
+    const branch = document.createElement('div');
+    branch.className = 'settings-folder-branch';
+    branch.dataset.depth = String(depth);
+    branch.setAttribute('role', 'treeitem');
+    branch.setAttribute('aria-level', String(depth + 1));
+
+    const iconMarkup = node.path === 'Günlükler'
+      ? SETTINGS_FOLDER_ICONS.calendar
+      : hasSubfolders
+        ? SETTINGS_FOLDER_ICONS.folderOpen
+        : SETTINGS_FOLDER_ICONS.folder;
+    const iconClass = node.path === 'Günlükler' ? 'settings-manage-icon is-journal' : 'settings-manage-icon';
+
+    const totalNotes = node.noteCount || 0;
+    const directNotes = node.directNoteCount ?? totalNotes;
+    let metaText;
+    if (hasSubfolders) {
+      metaText = directNotes > 0 && directNotes !== totalNotes
+        ? `${childFolders.length} alt klasör · ${directNotes} doğrudan, toplam ${totalNotes} not`
+        : `${childFolders.length} alt klasör · ${totalNotes} not`;
+    } else {
+      metaText = `${totalNotes} not`;
+    }
+
     const row = document.createElement('div');
     row.className = 'settings-manage-row';
+    row.dataset.depth = String(depth);
     row.innerHTML = `
-      <div class="settings-manage-info">
-        <div class="settings-manage-title">
-          <strong>${escapeHtml(f.path)}</strong>
-          ${f.isSystem ? '<span class="folder-sys-badge">Sistem</span>' : ''}
+      <div class="settings-manage-main">
+        <span class="${iconClass}" aria-hidden="true">${iconMarkup}</span>
+        <div class="settings-manage-info">
+          <div class="settings-manage-title">
+            <strong title="${escapeHtml(node.path)}">${escapeHtml(node.name)}</strong>
+            ${isSys ? '<span class="folder-sys-badge">Sistem</span>' : ''}
+          </div>
+          <small>${escapeHtml(metaText)}${parentPath ? ` · <span class="settings-manage-parent">${escapeHtml(parentPath)}</span>` : ''}</small>
         </div>
-        <small>${f.noteCount} not içeriyor</small>
       </div>
       <div class="settings-manage-actions">
         <button type="button" class="btn btn-secondary" data-fld-act="trash" style="padding:4px 9px; font-size:11.5px;">Çöpe Taşı</button>
@@ -1668,53 +1653,89 @@ function renderFoldersSettings() {
       </div>
     `;
     row.querySelector('[data-fld-act="trash"]')?.addEventListener('click', async () => {
-      await trashFolder(f.path, { force: true, permanent: false });
+      await trashFolder(node.path, { force: true, permanent: false });
       renderFoldersSettings();
     });
     row.querySelector('[data-fld-act="purge"]')?.addEventListener('click', async () => {
-      await trashFolder(f.path, { force: true, permanent: true });
+      await trashFolder(node.path, { force: true, permanent: true });
       renderFoldersSettings();
     });
-    els.settingsFoldersList.appendChild(row);
+
+    branch.appendChild(row);
+    if (hasSubfolders) {
+      const childrenWrap = document.createElement('div');
+      childrenWrap.className = 'settings-folder-children';
+      childrenWrap.setAttribute('role', 'group');
+      childrenWrap.appendChild(renderFolderTreeBranch(childFolders, depth + 1));
+      branch.appendChild(childrenWrap);
+    }
+    frag.appendChild(branch);
+  }
+  return frag;
+}
+
+function renderFoldersSettings() {
+  if (!els.settingsFoldersList) return;
+  els.settingsFoldersList.innerHTML = '';
+  const rootFolders = (state.tree || []).filter((n) => n.type === 'folder');
+
+  if (rootFolders.length > 0) {
+    const treeWrap = document.createElement('div');
+    treeWrap.className = 'settings-folder-tree';
+    treeWrap.setAttribute('role', 'tree');
+    treeWrap.setAttribute('aria-label', 'Klasör hiyerarşisi');
+    treeWrap.appendChild(renderFolderTreeBranch(rootFolders, 0));
+    els.settingsFoldersList.appendChild(treeWrap);
   }
 
-  for (const sysName of state.deletedSystemFolders || []) {
-    const row = document.createElement('div');
-    row.className = 'settings-manage-row is-deleted';
-    row.innerHTML = `
-      <div class="settings-manage-info">
-        <div class="settings-manage-title">
-          <strong>${escapeHtml(sysName)}</strong>
-          <span class="folder-sys-badge">Silinmiş Sistem</span>
+  const deletedSys = state.deletedSystemFolders || [];
+  if (deletedSys.length > 0) {
+    const heading = document.createElement('div');
+    heading.className = 'settings-manage-section-title';
+    heading.textContent = 'Silinmiş Sistem Klasörü';
+    els.settingsFoldersList.appendChild(heading);
+
+    for (const sysName of deletedSys) {
+      const row = document.createElement('div');
+      row.className = 'settings-manage-row is-deleted';
+      row.innerHTML = `
+        <div class="settings-manage-main">
+          <span class="settings-manage-icon is-journal" aria-hidden="true">${SETTINGS_FOLDER_ICONS.calendar}</span>
+          <div class="settings-manage-info">
+            <div class="settings-manage-title">
+              <strong>${escapeHtml(sysName)}</strong>
+              <span class="folder-sys-badge">Silinmiş Sistem</span>
+            </div>
+            <small>İstersen yeniden oluşturabilirsin.</small>
+          </div>
         </div>
-        <small>İstersen yeniden oluşturabilirsin.</small>
-      </div>
-      <div class="settings-manage-actions">
-        <button type="button" class="btn btn-accent" data-fld-act="restore-sys" style="padding:4px 10px; font-size:11.5px;">Geri Oluştur</button>
-      </div>
-    `;
-    row.querySelector('[data-fld-act="restore-sys"]')?.addEventListener('click', async () => {
-      try {
-        const res = await api('/api/folders', {
-          method: 'POST',
-          body: JSON.stringify({ parent: '', name: sysName }),
-        });
-        if (Array.isArray(res?.deletedSystemFolders)) {
-          state.deletedSystemFolders = res.deletedSystemFolders;
-        } else {
-          state.deletedSystemFolders = (state.deletedSystemFolders || []).filter((x) => x !== sysName);
+        <div class="settings-manage-actions">
+          <button type="button" class="btn btn-accent" data-fld-act="restore-sys" style="padding:4px 10px; font-size:11.5px;">Geri Oluştur</button>
+        </div>
+      `;
+      row.querySelector('[data-fld-act="restore-sys"]')?.addEventListener('click', async () => {
+        try {
+          const res = await api('/api/folders', {
+            method: 'POST',
+            body: JSON.stringify({ parent: '', name: sysName }),
+          });
+          if (Array.isArray(res?.deletedSystemFolders)) {
+            state.deletedSystemFolders = res.deletedSystemFolders;
+          } else {
+            state.deletedSystemFolders = (state.deletedSystemFolders || []).filter((x) => x !== sysName);
+          }
+          await refreshTree();
+          renderFoldersSettings();
+          showToast(`"${sysName}" yeniden oluşturuldu`);
+        } catch (err) {
+          showToast(`Oluşturulamadı: ${err.message}`);
         }
-        await refreshTree();
-        renderFoldersSettings();
-        showToast(`"${sysName}" yeniden oluşturuldu`);
-      } catch (err) {
-        showToast(`Oluşturulamadı: ${err.message}`);
-      }
-    });
-    els.settingsFoldersList.appendChild(row);
+      });
+      els.settingsFoldersList.appendChild(row);
+    }
   }
 
-  if (!list.length && !(state.deletedSystemFolders || []).length) {
+  if (!rootFolders.length && !deletedSys.length) {
     els.settingsFoldersList.innerHTML = '<div style="padding:18px; text-align:center; color:var(--text-muted);">Hiç klasör yok.</div>';
   }
 }
@@ -1846,15 +1867,17 @@ async function handleWikiLinkClick(target) {
     await openDoc(hit.path);
     return;
   }
+  const targetFolder = state.activeDoc?.folder || getDefaultWritingFolder();
+  const folderLabel = targetFolder ? `"${targetFolder}" klasöründe` : 'Ana klasörde';
   const ok = await openConfirmDialog({
     title: 'Yeni Not Oluştur',
-    message: `"${target}" adlı bir not henüz yok. Gelen Kutusu'nda yeni bir not oluşturulsun mu?`,
+    message: `"${target}" adlı bir not henüz yok. ${folderLabel} yeni bir not oluşturulsun mu?`,
     confirmText: 'Oluştur',
   });
   if (ok) {
     const created = await api('/api/doc', {
       method: 'POST',
-      body: JSON.stringify({ folder: 'Gelen Kutusu', title: target, hideTitle: false }),
+      body: JSON.stringify({ folder: targetFolder, title: target, hideTitle: false }),
     });
     await refreshTree();
     showDoc(created);
@@ -1891,71 +1914,12 @@ async function refreshBacklinks(docPath) {
   }
 }
 
-function openCaptureModal() {
-  els.captureText.value = '';
-  els.captureTags.value = '';
-  openModal(els.captureModal);
-  els.captureText.focus();
-}
-
-async function submitCapture() {
-  const text = els.captureText.value.trim();
-  if (!text) {
-    els.captureText.focus();
-    return showToast('Yakalamak için kısa bir not yaz');
-  }
-  const tags = els.captureTags.value
-    .split(',')
-    .map((t) => t.trim().replace(/^#/, ''))
-    .filter(Boolean);
-  try {
-    await api('/api/doc', {
-      method: 'POST',
-      body: JSON.stringify({
-        folder: 'Gelen Kutusu',
-        hideTitle: true,
-        title: 'Hızlı Not',
-        tags,
-        body: text + '\n',
-      }),
-    });
-    closeModal(els.captureModal);
-    state.expandedFolders.add('Gelen Kutusu');
-    await refreshTree();
-    showToast('Gelen Kutusu\'na kaydedildi');
-  } catch (err) {
-    showToast(`Kaydedilemedi: ${err.message}`);
-  }
-}
-
-async function openInbox() {
-  state.expandedFolders.add('Gelen Kutusu');
-  notebooks.persistExpanded();
-  notebooks.renderAll();
-  const inboxDocs = (state.allDocs || []).filter((d) => d.folder === 'Gelen Kutusu' || d.folder.startsWith('Gelen Kutusu/'));
-  if (inboxDocs.length > 0) {
-    await openDoc(inboxDocs[0].path);
-    showToast(`Gelen Kutusu'nda ${inboxDocs.length} not var`);
-  } else {
-    showToast('Gelen Kutusu boş — Ctrl+Shift+N ile hızlıca not yakalayabilirsin');
-  }
-}
-
 function triggerDownload(url) {
   const a = document.createElement('a');
   a.href = url;
   document.body.appendChild(a);
   a.click();
   a.remove();
-}
-
-function printActiveDoc() {
-  if (!state.activeDoc) return showToast('Yazdırmak için önce bir yazı aç');
-  if (window.desktopApi?.print) {
-    window.desktopApi.print().catch((err) => showToast(`Yazdırma hatası: ${err.message}`));
-    return;
-  }
-  window.print();
 }
 
 /* --- Olay Dinleyicileri --- */
@@ -2041,9 +2005,6 @@ function bindUI() {
   });
 
   els.btnTodayJournal.addEventListener('click', () => openJournalDate(state.today));
-  els.btnQuickCapture.addEventListener('click', openCaptureModal);
-  els.btnOpenInbox.addEventListener('click', openInbox);
-  els.btnSaveCapture.addEventListener('click', submitCapture);
   els.btnCancelLinkedNote.addEventListener('click', closeLinkedNoteModal);
   els.btnCreateLinkStay.addEventListener('click', () => submitLinkedNote({ openAfter: false }));
   els.btnCreateLinkOpen.addEventListener('click', () => submitLinkedNote({ openAfter: true }));
@@ -2061,12 +2022,6 @@ function bindUI() {
   });
   els.linkedNoteModal.addEventListener('click', (e) => {
     if (e.target === els.linkedNoteModal) editor.clearWikiTrigger();
-  });
-  els.captureText.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
-      e.preventDefault();
-      submitCapture();
-    }
   });
   els.btnBacklinksToggle.addEventListener('click', (e) => {
     e.stopPropagation();
@@ -2331,8 +2286,6 @@ function bindUI() {
   els.readFontSelect.addEventListener('change', () => {
     saveReadCfg({ readFont: els.readFontSelect.value });
   });
-  els.btnReadPrint.addEventListener('click', printActiveDoc);
-  els.btnQuickPrint.addEventListener('click', printActiveDoc);
   els.btnToggleTitle.addEventListener('click', () => {
     if (!state.activeDoc) return;
     const nextHide = !Boolean(state.activeDoc.meta.hideTitle);
@@ -2425,10 +2378,6 @@ function bindUI() {
             if (res && !res.canceled) showToast(`PDF kaydedildi: ${res.filename}`);
             return;
           }
-          if (kind === 'doc-print') {
-            printActiveDoc();
-            return;
-          }
           const targetPath = kind.startsWith('folder-') ? (state.activeDoc.folder || '') : state.activeDoc.path;
           const res = await window.desktopApi.exportFile(kind, { path: targetPath });
           if (res && !res.canceled) showToast(`Dışa aktarıldı: ${res.filename}`);
@@ -2439,7 +2388,7 @@ function bindUI() {
       }
       if (kind === 'doc-md') triggerDownload(`/api/export/md?path=${p}`);
       else if (kind === 'doc-docx') triggerDownload(`/api/export/docx?path=${p}`);
-      else if (kind === 'doc-pdf' || kind === 'doc-print') window.print();
+      else if (kind === 'doc-pdf') showToast('PDF kaydetme masaüstü uygulamasında desteklenir');
       else if (kind === 'folder-docx') triggerDownload(`/api/export/folder?path=${fp}&format=docx`);
       else if (kind === 'folder-zip') triggerDownload(`/api/export/folder?path=${fp}&format=zip`);
     });
@@ -2523,11 +2472,10 @@ function bindUI() {
       return;
     }
 
-    // Office tarzı sayfa yakınlaştırma kısayolları (Ctrl + + / - / 0) ve yazdırma (Ctrl+P)
+    // Office tarzı sayfa yakınlaştırma kısayolları (Ctrl + + / - / 0); Ctrl+P yazdırmayı engelle
     if ((e.ctrlKey || e.metaKey) && !e.altKey) {
       if (!e.shiftKey && e.key.toLowerCase() === 'p') {
         e.preventDefault();
-        printActiveDoc();
         return;
       }
       if (e.key === '+' || e.key === '=' || e.code === 'NumpadAdd') {
@@ -2556,9 +2504,6 @@ function bindUI() {
       if (editor.mode !== 'wysiwyg') setAppMode('wysiwyg');
       const selText = editor.getSelectedText();
       openLinkedNoteModal({ fromWiki: false, initialTitle: selText });
-    } else if (matchesShortcut(e, s.quickCapture)) {
-      e.preventDefault();
-      openCaptureModal();
     } else if (matchesShortcut(e, s.quickSearch)) {
       e.preventDefault();
       openSearchModal();
@@ -2586,7 +2531,6 @@ function bindUI() {
       else if (els.moveItemModal && !els.moveItemModal.hidden) closeModal(els.moveItemModal);
       else if (els.inputPromptModal && !els.inputPromptModal.hidden) settleInputPrompt(null);
       else if (!els.linkedNoteModal.hidden) closeLinkedNoteModal();
-      else if (!els.captureModal.hidden) closeModal(els.captureModal);
       else if (!els.folderModal.hidden) closeModal(els.folderModal);
       else if (!els.searchModal.hidden) closeModal(els.searchModal);
       else if (!els.newNoteModal.hidden) closeModal(els.newNoteModal);
@@ -2649,10 +2593,9 @@ async function init() {
 
     const rawLastDoc = localStorage.getItem('kalem-defter:last-doc');
     if (rawLastDoc) {
-      const normalizedLastDoc = rawLastDoc.replace(
-        /^(Günlükler\/\d{4}\/)(?:0[1-9]|1[0-2])-([^/]+\/)/,
-        '$1$2'
-      );
+      const normalizedLastDoc = rawLastDoc
+        .replace(/^Günlükler\/\d{4}\/(?:(?:0[1-9]|1[0-2])-)?[^/]+\//, 'Günlükler/')
+        .replace(/^Günlükler\/\d{4}\//, 'Günlükler/');
       if (normalizedLastDoc !== rawLastDoc) {
         localStorage.setItem('kalem-defter:last-doc', normalizedLastDoc);
       }

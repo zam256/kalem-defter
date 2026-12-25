@@ -13,7 +13,6 @@ const ICONS = {
   chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="9 18 15 12 9 6"/></svg>',
   folder: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>',
   folderOpen: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M5 19a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h4l2 2h7a2 2 0 0 1 2 2v1"/><path d="M21 19H5l2.2-8h15.2L21 19z"/></svg>',
-  inbox: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><polyline points="22 12 16 12 14 15 10 15 8 12 2 12"/><path d="M5.45 5.11L2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/></svg>',
   calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
   doc: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>',
   more: '<svg viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg>',
@@ -58,7 +57,6 @@ function baseNameOf(relPath = '') {
 }
 
 function folderIconMarkup(node, isExpanded, hasChildren) {
-  if (node.path === 'Gelen Kutusu') return ICONS.inbox;
   if (node.path === 'Günlükler') return ICONS.calendar;
   return isExpanded && hasChildren ? ICONS.folderOpen : ICONS.folder;
 }
@@ -294,7 +292,7 @@ export function createNotebooksController(ctx) {
     const rect = row.getBoundingClientRect();
     const relY = rect.height > 0 ? (e.clientY - rect.top) / rect.height : 0.5;
 
-    // Sistem klasörleri (Gelen Kutusu, Günlükler) yalnızca kök dizinde yeniden sıralanabilir
+    // Sistem klasörleri (Günlükler) yalnızca kök dizinde yeniden sıralanabilir
     if (draggedIsSys) {
       if (targetParent !== '') return null;
       return relY < 0.5 ? 'before' : 'after';
@@ -409,7 +407,7 @@ export function createNotebooksController(ctx) {
 
         row.innerHTML = `
           ${chevronHtml}
-          <span class="nb-icon${node.path === 'Günlükler' ? ' is-journal' : node.path === 'Gelen Kutusu' ? ' is-inbox' : ''}">${folderIconMarkup(node, isExpanded, hasChildren)}</span>
+          <span class="nb-icon${node.path === 'Günlükler' ? ' is-journal' : ''}">${folderIconMarkup(node, isExpanded, hasChildren)}</span>
           <span class="nb-label" title="${escapeHtml(node.path)}">${escapeHtml(node.name)}</span>
           ${countHtml}
           <button type="button" class="nb-more-btn" data-nb-act="menu" tabindex="-1" title="Klasör işlemleri" aria-label="Klasör işlemleri">${ICONS.more}</button>
@@ -872,7 +870,7 @@ export function createNotebooksController(ctx) {
       btn.style.paddingLeft = `${12 + r.depth * 18}px`;
       btn.disabled = r.disabled;
       btn.innerHTML = `
-        <span class="nb-icon">${r.path === 'Gelen Kutusu' ? ICONS.inbox : r.path === 'Günlükler' ? ICONS.calendar : ICONS.folder}</span>
+        <span class="nb-icon">${r.path === 'Günlükler' ? ICONS.calendar : ICONS.folder}</span>
         <span class="nb-label">${escapeHtml(r.name)}</span>
         ${r.path === currentParent ? '<span class="move-current-tag">Mevcut</span>' : ''}
       `;

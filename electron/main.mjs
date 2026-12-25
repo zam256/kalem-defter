@@ -162,15 +162,6 @@ function registerIpcHandlers() {
     return { canceled: false, filePath, filename: path.basename(filePath) };
   });
 
-  ipcMain.handle('app:print', (event) => {
-    const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
-    return new Promise((resolve) => {
-      win.webContents.print({ silent: false, printBackground: true }, (success, failureReason) => {
-        resolve({ success, failureReason });
-      });
-    });
-  });
-
   ipcMain.handle('dialog:pick-vault-folder', async (event, payload = {}) => {
     const win = BrowserWindow.fromWebContents(event.sender) || mainWindow;
     const { canceled, filePaths } = await dialog.showOpenDialog(win, {
@@ -297,6 +288,27 @@ async function runSmokeTest(win) {
           !document.querySelector('[data-export="save-as-template"]') &&
           Boolean(document.getElementById('newNoteModal')) &&
           Boolean(document.getElementById('btnCreateNewNote'));
+        const printRemoved =
+          !document.getElementById('btnQuickPrint') &&
+          !document.getElementById('btnReadPrint') &&
+          !document.querySelector('[data-export="doc-print"]') &&
+          typeof window.desktopApi?.print === 'undefined';
+        const captureAndInboxRemoved =
+          !document.getElementById('btnQuickCapture') &&
+          !document.getElementById('btnOpenInbox') &&
+          !document.getElementById('inboxCountBadge') &&
+          !document.getElementById('captureModal') &&
+          !document.getElementById('inboxBadgeDock');
+        let settingsFoldersHierarchyOk = false;
+        const settingsBtn = document.getElementById('btnSettings');
+        const settingsModal = document.getElementById('settingsModal');
+        const tabFolders = document.getElementById('tabSettingsFolders');
+        const foldersList = document.getElementById('settingsFoldersList');
+        if (settingsBtn && settingsModal && tabFolders && foldersList) {
+          tabFolders.click();
+          settingsFoldersHierarchyOk = Boolean(foldersList.querySelector('.settings-folder-tree'));
+          settingsModal.hidden = true;
+        }
 
         // A4 Sayfalama Gerçek DOM Testi (kullanıcı dosyasına dokunmadan)
         let a4PaginationOk = false;
@@ -480,6 +492,9 @@ async function runSmokeTest(win) {
           calendarRemoved,
           blocksFeatureRemoved,
           templatesRemoved,
+          printRemoved,
+          captureAndInboxRemoved,
+          settingsFoldersHierarchyOk,
           a4PaginationOk,
           a4PaginationInfo,
           wikiLinkPlainBlue,
@@ -514,6 +529,9 @@ async function runSmokeTest(win) {
       report.calendarRemoved &&
       report.blocksFeatureRemoved &&
       report.templatesRemoved &&
+      report.printRemoved &&
+      report.captureAndInboxRemoved &&
+      report.settingsFoldersHierarchyOk &&
       report.a4PaginationOk &&
       report.wikiLinkPlainBlue &&
       report.customSelectCount >= 3 &&

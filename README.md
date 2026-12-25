@@ -7,7 +7,7 @@
 - **Yerleşik Açık Kaynak Fontlar (11 adet, SIL OFL 1.1):** Lora, IBM Plex Sans, Plus Jakarta Sans, Lexend, DM Sans, Space Grotesk, Montserrat, Syne, JetBrains Mono, Geist Mono, Space Mono — internet bağlantısı olmadan çalışır.
 - **Sistem Fontlarına Erişim:** Windows, macOS ve Linux'ta yüklü tüm sistem yazı tiplerini otomatik olarak algılar ve arama destekli font menüsünde sunar.
 - **A4 Yazım, Ham Markdown ve Okuma Modu:** Canlı A4 sayfa kılavuzları, odak (Zen) modu ve daktilo kaydırma desteği.
-- **Dışa Aktarma:** Tek yazı veya tüm klasörü `.md`, A4 `.docx`, A4 `.pdf`, `.zip` olarak dışa aktarabilir ya da doğrudan yazdırabilirsiniz.
+- **Dışa Aktarma:** Tek yazı veya tüm klasörü `.md`, A4 `.docx`, A4 `.pdf` veya `.zip` olarak dışa aktarabilirsiniz.
 - **Klasör Ağacı ve Wiki Bağlantıları:** İç içe klasörler, özel sıralama, sürükle-bırak taşıma, `[[not]]` bağlantıları ve geri bağlantılar.
 - **Güvenli Yerel Depolama:** Tüm notlar düz `.md` dosyaları olarak seçtiğiniz klasörde saklanır. Silinen öğeler çöp kutusuna gider; sürüm geçmişi otomatik kaydedilir.
 
