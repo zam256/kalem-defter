@@ -1592,19 +1592,7 @@ body.is-resizing-panes .sidebar {
   outline: none;
 }
 
-/* Blok Sürükle-Taşı & Sil Tutamacı */
-.block-handle {
-  position: absolute;
-  z-index: 12;
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border-radius: 7px;
-  background: var(--bg-paper);
-  border: 1px solid var(--border-subtle);
-  box-shadow: 0 2px 8px rgba(77, 42, 0, 0.1);
-}
+/* Başlık Kutusu Taşıma & Kaldırma Düğmeleri */
 .block-handle-btn {
   width: 20px;
   height: 22px;
@@ -1635,9 +1623,6 @@ body.is-resizing-panes .sidebar {
 }
 [data-theme="dark"] .block-handle-del:hover {
   color: #F2A89C;
-}
-.editor-surface .is-block-dragging {
-  opacity: 0.4;
 }
 .editor-surface .block-drop-before {
   box-shadow: inset 0 2.5px 0 0 var(--accent-copper);
@@ -2926,7 +2911,6 @@ body.is-resizing-panes .sidebar {
   .pane-resizer,
   .context-menu,
   .cs-popup,
-  .block-handle,
   .doc-title-controls,
   .topbar,
   .read-bar,

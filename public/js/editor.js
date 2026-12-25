@@ -14,7 +14,6 @@ export class RichEditor {
     scrollContainerEl,
     floatingBarEl,
     caretEl,
-    blockHandleEl,
     paperCardEl,
     onChange,
     onFormatChange,
@@ -28,7 +27,6 @@ export class RichEditor {
     this.scrollContainerEl = scrollContainerEl;
     this.floatingBarEl = floatingBarEl;
     this.caretEl = caretEl || null;
-    this.blockHandleEl = blockHandleEl || null;
     this.paperCardEl = paperCardEl || null;
     this.onChange = onChange;
     this.onFormatChange = onFormatChange;
@@ -45,8 +43,6 @@ export class RichEditor {
     this._wikiRange = null;
     this._typewriterRaf = null;
 
-    this._hoveredBlock = null;
-    this._draggingBlock = null;
     this._dropBlockIndicator = null;
 
     this.bindEvents();
@@ -376,12 +372,11 @@ export class RichEditor {
 
     window.addEventListener('resize', () => {
       this.hideFloatingBar();
-      this.hideBlockHandle();
       this.updateSmoothCaret();
     });
 
-    // Blok tutamacı ve sürükle-taşı / başlığı belge içine taşıma
-    this.bindBlockHandleEvents();
+    // Kağıt alt boşluğu odaklama ve başlığı belge içine sürükleyip bırakma
+    this.bindPaperInteractionEvents();
   }
 
   setTypewriterMode(enabled) {
@@ -1243,7 +1238,7 @@ export class RichEditor {
     requestAnimationFrame(() => this.updateSmoothCaret());
   }
 
-  /* --- Blok Üstüne Gelme, Sürükleyerek Taşıma ve Silme Tutamacı --- */
+  /* --- Kağıt Alt Boşluğu Odaklama ve Başlığı Belge İçine Taşıma --- */
   _topLevelBlockOf(el) {
     if (!el || !this.wysiwygEl.contains(el)) return null;
     let cur = el.nodeType === Node.ELEMENT_NODE ? el : el.parentElement;
@@ -1254,11 +1249,6 @@ export class RichEditor {
     return cur;
   }
 
-  hideBlockHandle() {
-    if (this.blockHandleEl) this.blockHandleEl.hidden = true;
-    this._hoveredBlock = null;
-  }
-
   _clearBlockDropIndicators() {
     this.wysiwygEl.querySelectorAll('.block-drop-before, .block-drop-after').forEach((el) => {
       el.classList.remove('block-drop-before', 'block-drop-after');
@@ -1266,44 +1256,8 @@ export class RichEditor {
     this._dropBlockIndicator = null;
   }
 
-  _positionBlockHandle(blockEl) {
-    if (!this.blockHandleEl || !this.paperCardEl || !blockEl) return;
-    if (this.mode !== 'wysiwyg' || this.wysiwygEl.getAttribute('contenteditable') !== 'true') {
-      return this.hideBlockHandle();
-    }
-    const paperRect = this.paperCardEl.getBoundingClientRect();
-    const blockRect = blockEl.getBoundingClientRect();
-    const zoom = this.paperCardEl.offsetWidth ? paperRect.width / this.paperCardEl.offsetWidth : 1;
-    const top = Math.round((blockRect.top - paperRect.top) / zoom) + 2;
-    const left = Math.round((blockRect.left - paperRect.left) / zoom) - 48;
-    this.blockHandleEl.style.top = `${Math.max(4, top)}px`;
-    this.blockHandleEl.style.left = `${Math.max(4, left)}px`;
-    this.blockHandleEl.hidden = false;
-    this._hoveredBlock = blockEl;
-  }
-
-  bindBlockHandleEvents() {
-    if (!this.blockHandleEl || !this.paperCardEl) return;
-
-    this.paperCardEl.addEventListener('mousemove', (e) => {
-      if (this._draggingBlock) return;
-      if (e.target.closest?.('#blockHandle')) return;
-      const blk = this._topLevelBlockOf(e.target);
-      if (!blk) {
-        if (!e.target.closest?.('.block-handle')) this.hideBlockHandle();
-        return;
-      }
-      if (blk !== this._hoveredBlock) {
-        this._positionBlockHandle(blk);
-      }
-    });
-
-    this.paperCardEl.addEventListener('mouseleave', (e) => {
-      if (this._draggingBlock) return;
-      if (!this.paperCardEl.contains(e.relatedTarget)) {
-        this.hideBlockHandle();
-      }
-    });
+  bindPaperInteractionEvents() {
+    if (!this.paperCardEl) return;
 
     // Kağıdın alt boş alanına tıklanınca özel bloklardan çıkıp en sondaki normal paragrafa odaklan
     this.paperCardEl.addEventListener('click', (e) => {
@@ -1323,53 +1277,15 @@ export class RichEditor {
       }
     });
 
-    const delBtn = this.blockHandleEl.querySelector('#btnBlockDelete');
-    delBtn?.addEventListener('mousedown', (e) => e.preventDefault());
-    delBtn?.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      const target = this._hoveredBlock;
-      if (!target || !this.wysiwygEl.contains(target)) return;
-      target.remove();
-      this.hideBlockHandle();
-      this.ensureNotEmpty();
-      this.emitChange();
-      requestAnimationFrame(() => this.updateSmoothCaret());
-    });
-
-    const dragBtn = this.blockHandleEl.querySelector('#btnBlockDrag');
-    dragBtn?.addEventListener('dragstart', (e) => {
-      const target = this._hoveredBlock;
-      if (!target || !this.wysiwygEl.contains(target)) {
-        e.preventDefault();
-        return;
-      }
-      this._draggingBlock = target;
-      target.classList.add('is-block-dragging');
-      if (e.dataTransfer) {
-        e.dataTransfer.setData('application/x-kalem-block', '1');
-        e.dataTransfer.setData('text/plain', target.textContent || '');
-        e.dataTransfer.effectAllowed = 'move';
-      }
-    });
-    dragBtn?.addEventListener('dragend', () => {
-      if (this._draggingBlock) {
-        this._draggingBlock.classList.remove('is-block-dragging');
-        this._draggingBlock = null;
-      }
-      this._clearBlockDropIndicators();
-    });
-
     this.wysiwygEl.addEventListener('dragover', (e) => {
-      const isBlock = Boolean(this._draggingBlock);
       const hasTitle = e.dataTransfer?.types?.includes('application/x-kalem-title-block');
-      if (!isBlock && !hasTitle) return;
+      if (!hasTitle) return;
       e.preventDefault();
       if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
 
       const target = this._topLevelBlockOf(e.target);
       this._clearBlockDropIndicators();
-      if (!target || target === this._draggingBlock) return;
+      if (!target) return;
       const rect = target.getBoundingClientRect();
       const before = e.clientY < rect.top + rect.height / 2;
       target.classList.add(before ? 'block-drop-before' : 'block-drop-after');
@@ -1387,33 +1303,19 @@ export class RichEditor {
       const indicator = this._dropBlockIndicator;
       this._clearBlockDropIndicators();
 
-      if (titleText) {
-        e.preventDefault();
-        const h1 = document.createElement('h1');
-        h1.textContent = titleText;
-        if (indicator?.target && this.wysiwygEl.contains(indicator.target)) {
-          if (indicator.before) indicator.target.before(h1);
-          else indicator.target.after(h1);
-        } else {
-          this.wysiwygEl.prepend(h1);
-        }
-        this.placeCaretAtStart(h1);
-        this.emitChange();
-        this.onTitleDroppedToBody?.(titleText);
-        return;
-      }
-
-      if (!this._draggingBlock) return;
+      if (!titleText) return;
       e.preventDefault();
-      const moved = this._draggingBlock;
-      moved.classList.remove('is-block-dragging');
-      this._draggingBlock = null;
-      if (indicator?.target && indicator.target !== moved && this.wysiwygEl.contains(indicator.target)) {
-        if (indicator.before) indicator.target.before(moved);
-        else indicator.target.after(moved);
-        this.emitChange();
+      const h1 = document.createElement('h1');
+      h1.textContent = titleText;
+      if (indicator?.target && this.wysiwygEl.contains(indicator.target)) {
+        if (indicator.before) indicator.target.before(h1);
+        else indicator.target.after(h1);
+      } else {
+        this.wysiwygEl.prepend(h1);
       }
-      this._positionBlockHandle(moved);
+      this.placeCaretAtStart(h1);
+      this.emitChange();
+      this.onTitleDroppedToBody?.(titleText);
     });
   }
 }

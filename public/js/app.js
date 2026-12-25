@@ -144,7 +144,6 @@ const els = {
   docTitleBlock: $('docTitleBlock'),
   btnDragTitleToBody: $('btnDragTitleToBody'),
   btnRemoveTitleBox: $('btnRemoveTitleBox'),
-  blockHandle: $('blockHandle'),
   editorSurface: $('editorSurface'),
   markdownSource: $('markdownSource'),
   editorScroll: $('editorScroll'),
@@ -524,7 +523,6 @@ const editor = new RichEditor({
   scrollContainerEl: els.editorScroll,
   floatingBarEl: els.floatingBar,
   caretEl: els.smoothCaret,
-  blockHandleEl: els.blockHandle,
   paperCardEl: els.paperCard,
   onChange: () => {
     updateLiveStats();

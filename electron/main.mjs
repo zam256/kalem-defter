@@ -283,14 +283,13 @@ async function runSmokeTest(win) {
           'sidebarResizer',
           'confirmModal',
           'customSelectPopup',
-          'blockHandle',
           'tabSettingsFolders',
           'btnAlignPageScope',
         ];
         const missingJoplinIds = joplinIds.filter((id) => !document.getElementById(id));
         const noteListRemoved = !document.getElementById('noteListPane');
         const calendarRemoved = !document.getElementById('miniCalendar');
-        const blocksFeatureRemoved = !document.getElementById('slashMenu') && !document.getElementById('tabSettingsBlocks');
+        const blocksFeatureRemoved = !document.getElementById('slashMenu') && !document.getElementById('tabSettingsBlocks') && !document.getElementById('blockHandle');
         const hasNoteCountField = Array.isArray(treeRes?.data?.tree) && treeRes.data.tree.every((n) => n.type !== 'folder' || typeof n.noteCount === 'number');
         const customSelectCount = document.querySelectorAll('.cs-wrap .cs-trigger').length;
         const fontTrigger = document.getElementById('fontSelect')?.closest('.cs-wrap')?.querySelector('.cs-trigger');

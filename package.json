@@ -1,6 +1,6 @@
 {
   "name": "kalem-defter",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "desktopName": "kalem-defter.desktop",
   "description": "Açık kaynak ve sistem fontlarını destekleyen, çevrimdışı çalışan yerel Markdown günlük ve metin editörü",
   "license": "MIT",
