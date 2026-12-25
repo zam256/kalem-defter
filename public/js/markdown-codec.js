@@ -249,6 +249,7 @@ function inlineNodeToMarkdown(node) {
   const tag = node.tagName.toLowerCase();
   if (tag === 'br') return '\n';
   if (tag === 'input') return '';
+  if (node.classList?.contains('a4-page-spacer') || node.hasAttribute?.('data-a4-spacer')) return '';
 
   let inner = '';
   for (const child of node.childNodes) {
@@ -335,6 +336,7 @@ export function htmlToMarkdown(rootEl) {
       return;
     }
     if (node.nodeType !== Node.ELEMENT_NODE) return;
+    if (node.classList?.contains('a4-page-spacer') || node.hasAttribute?.('data-a4-spacer')) return;
 
     const getAlign = (el) => {
       const raw = el.getAttribute?.('data-align') || el.style?.textAlign || '';

@@ -146,6 +146,43 @@ export class RichEditor {
         return;
       }
 
+      // Sayfa kırıcı spacer etrafında doğal ok tuşu geçişi ve karakter silme
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && ['ArrowLeft', 'ArrowRight', 'Backspace', 'Delete'].includes(e.key)) {
+        const sel = window.getSelection();
+        if (sel && sel.rangeCount > 0 && sel.isCollapsed) {
+          const range = sel.getRangeAt(0);
+          if (e.key === 'ArrowLeft' || e.key === 'Backspace') {
+            const spacer = this.findAdjacentPageSpacer(range, 'prev');
+            if (spacer) {
+              const target = this.findContentEdgeRelativeToSpacer(spacer, 'before');
+              if (target) {
+                e.preventDefault();
+                if (e.key === 'ArrowLeft') {
+                  this.placeCaretAtTextPoint(target.node, target.offset);
+                } else {
+                  this.deleteCharBeforePoint(target);
+                }
+                return;
+              }
+            }
+          } else if (e.key === 'ArrowRight' || e.key === 'Delete') {
+            const spacer = this.findAdjacentPageSpacer(range, 'next');
+            if (spacer) {
+              const target = this.findContentEdgeRelativeToSpacer(spacer, 'after');
+              if (target) {
+                e.preventDefault();
+                if (e.key === 'ArrowRight') {
+                  this.placeCaretAtTextPoint(target.node, target.offset);
+                } else {
+                  this.deleteCharAfterPoint(target);
+                }
+                return;
+              }
+            }
+          }
+        }
+      }
+
       // İç içe not (wiki-link) üzerinden sağ okla aynı satırda geçiş ve Backspace ile temiz silme
       if (!e.ctrlKey && !e.metaKey && !e.altKey && (e.key === 'ArrowRight' || e.key === 'Backspace')) {
         const sel = window.getSelection();
@@ -424,10 +461,16 @@ export class RichEditor {
     }
 
     if (startNode.nodeType === Node.ELEMENT_NODE) {
-      const candidate =
-        startNode.childNodes[range.startOffset] ||
-        startNode.childNodes[range.startOffset - 1] ||
-        null;
+      const isSpacer = (n) => Boolean(n && n.nodeType === Node.ELEMENT_NODE && (n.classList?.contains('a4-page-spacer') || n.hasAttribute?.('data-a4-spacer')));
+      let candidate = startNode.childNodes[range.startOffset] || null;
+      if (isSpacer(candidate)) {
+        candidate = candidate.nextSibling;
+        while (candidate && isSpacer(candidate)) candidate = candidate.nextSibling;
+      }
+      if (!candidate) {
+        candidate = startNode.childNodes[range.startOffset - 1] || null;
+        while (candidate && isSpacer(candidate)) candidate = candidate.previousSibling;
+      }
       if (candidate?.nodeType === Node.ELEMENT_NODE) {
         const cRect = candidate.getBoundingClientRect();
         if (cRect && (cRect.height > 0 || cRect.top > 0)) {
@@ -468,6 +511,170 @@ export class RichEditor {
       width: 0,
       height: scaledLineH,
     };
+  }
+
+  scrollCaretIntoViewIfNeeded() {
+    if (this.typewriterMode) return;
+    if (this.mode !== 'wysiwyg' || document.activeElement !== this.wysiwygEl) return;
+    const sel = window.getSelection();
+    if (!sel || sel.rangeCount === 0) return;
+    const range = sel.getRangeAt(0);
+    if (!this.wysiwygEl.contains(range.commonAncestorContainer)) return;
+
+    const rect = this.getCaretRect(range);
+    if (!rect || !this.scrollContainerEl) return;
+    const containerRect = this.scrollContainerEl.getBoundingClientRect();
+    const bottomPad = 40;
+    const topPad = 24;
+    if (rect.bottom > containerRect.bottom - bottomPad) {
+      const delta = rect.bottom - (containerRect.bottom - bottomPad);
+      this.scrollContainerEl.scrollTop += Math.ceil(delta);
+    } else if (rect.top < containerRect.top + topPad) {
+      const delta = (containerRect.top + topPad) - rect.top;
+      this.scrollContainerEl.scrollTop = Math.max(0, this.scrollContainerEl.scrollTop - Math.ceil(delta));
+    }
+  }
+
+  _isPageSpacer(node) {
+    return Boolean(
+      node &&
+        node.nodeType === Node.ELEMENT_NODE &&
+        (node.classList?.contains('a4-page-spacer') || node.hasAttribute?.('data-a4-spacer'))
+    );
+  }
+
+  findAdjacentPageSpacer(range, dir) {
+    if (!range) return null;
+    const block = this._topLevelBlockOf(range.startContainer);
+    if (!block) return null;
+
+    let node = range.startContainer;
+    const offset = range.startOffset;
+
+    if (node.nodeType === Node.TEXT_NODE) {
+      const len = (node.nodeValue || '').length;
+      if (dir === 'prev' && offset > 0) return null;
+      if (dir === 'next' && offset < len) return null;
+    } else if (node.nodeType === Node.ELEMENT_NODE) {
+      const direct = dir === 'prev' ? node.childNodes[offset - 1] : node.childNodes[offset];
+      if (this._isPageSpacer(direct)) return direct;
+      if (dir === 'prev' && offset > 0) return null;
+      if (dir === 'next' && offset < node.childNodes.length) return null;
+    }
+
+    // Satır içi sarmalayıcıları (strong, em, span, mark...) tırmanarak blok içinde bitişik spacer ara
+    let cur = node;
+    while (cur && cur !== block) {
+      let sib = dir === 'prev' ? cur.previousSibling : cur.nextSibling;
+      while (sib && sib.nodeType === Node.TEXT_NODE && (sib.nodeValue || '').length === 0) {
+        sib = dir === 'prev' ? sib.previousSibling : sib.nextSibling;
+      }
+      if (sib) {
+        return this._isPageSpacer(sib) ? sib : null;
+      }
+      cur = cur.parentNode;
+    }
+    return null;
+  }
+
+  findContentEdgeRelativeToSpacer(spacer, side) {
+    const block = this._topLevelBlockOf(spacer);
+    if (!block) return null;
+    const isBefore = side === 'before';
+
+    const deepestEdge = (node) => {
+      if (!node || this._isPageSpacer(node)) return null;
+      if (node.nodeType === Node.TEXT_NODE) {
+        const len = (node.nodeValue || '').length;
+        if (len === 0) return null;
+        return { kind: 'text', node, offset: isBefore ? len : 0 };
+      }
+      if (node.nodeType !== Node.ELEMENT_NODE) return null;
+      if (node.tagName === 'A' && node.classList.contains('wiki-link')) {
+        return { kind: 'link', node, offset: isBefore ? 1 : 0 };
+      }
+      const children = node.childNodes;
+      if (isBefore) {
+        for (let i = children.length - 1; i >= 0; i--) {
+          const hit = deepestEdge(children[i]);
+          if (hit) return hit;
+        }
+      } else {
+        for (let i = 0; i < children.length; i++) {
+          const hit = deepestEdge(children[i]);
+          if (hit) return hit;
+        }
+      }
+      return null;
+    };
+
+    let cur = spacer;
+    while (cur && cur !== block) {
+      let sib = isBefore ? cur.previousSibling : cur.nextSibling;
+      while (sib) {
+        const hit = deepestEdge(sib);
+        if (hit) return hit;
+        sib = isBefore ? sib.previousSibling : sib.nextSibling;
+      }
+      cur = cur.parentNode;
+    }
+    return null;
+  }
+
+  placeCaretAtTextPoint(node, offset) {
+    const sel = window.getSelection();
+    if (!sel) return;
+    const r = document.createRange();
+    if (node.nodeType === Node.ELEMENT_NODE && node.matches?.('a.wiki-link')) {
+      const parent = node.parentNode;
+      const idx = [...parent.childNodes].indexOf(node);
+      r.setStart(parent, Math.max(0, offset > 0 ? idx + 1 : idx));
+    } else {
+      const maxLen = node.nodeType === Node.TEXT_NODE ? (node.nodeValue || '').length : node.childNodes.length;
+      r.setStart(node, Math.max(0, Math.min(maxLen, offset)));
+    }
+    r.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(r);
+    this.savedRange = r.cloneRange();
+    requestAnimationFrame(() => {
+      this.updateSmoothCaret();
+      this.scrollCaretIntoViewIfNeeded();
+    });
+  }
+
+  deleteCharBeforePoint(target) {
+    if (target.kind === 'link') {
+      const parent = target.node.parentNode;
+      const idx = [...parent.childNodes].indexOf(target.node);
+      target.node.remove();
+      this.placeCaretAtTextPoint(parent, Math.max(0, idx));
+      this.emitChange();
+      return;
+    }
+    const val = target.node.nodeValue || '';
+    if (target.offset > 0 && val.length > 0) {
+      target.node.deleteData(target.offset - 1, 1);
+      this.placeCaretAtTextPoint(target.node, target.offset - 1);
+      this.emitChange();
+    }
+  }
+
+  deleteCharAfterPoint(target) {
+    if (target.kind === 'link') {
+      const parent = target.node.parentNode;
+      const idx = [...parent.childNodes].indexOf(target.node);
+      target.node.remove();
+      this.placeCaretAtTextPoint(parent, Math.max(0, idx));
+      this.emitChange();
+      return;
+    }
+    const val = target.node.nodeValue || '';
+    if (target.offset < val.length) {
+      target.node.deleteData(target.offset, 1);
+      this.placeCaretAtTextPoint(target.node, target.offset);
+      this.emitChange();
+    }
   }
 
   scrollToCaret() {

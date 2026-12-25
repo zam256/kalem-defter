@@ -1398,6 +1398,13 @@ body.is-resizing-panes .sidebar {
   font-weight: 600;
   color: var(--text-muted);
 }
+.editor-surface .a4-page-spacer {
+  display: block;
+  width: 100%;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
 
 /* --- Okuma Modu Çubuğu & Okuma Düzeni --- */
 .read-bar {
@@ -1703,17 +1710,6 @@ body.is-resizing-panes .sidebar {
   background: transparent;
   border: none;
 }
-.cs-tpl-folder .cs-trigger {
-  height: 26px;
-  font-size: 11.5px;
-  background: var(--bg-paper);
-}
-.has-bound-folder .cs-tpl-folder .cs-trigger {
-  background: var(--accent-teal-soft);
-  border-color: rgba(31, 94, 107, 0.35);
-  color: var(--accent-teal);
-  font-weight: 600;
-}
 .form-field .cs-trigger {
   height: 36px;
   padding: 0 10px 0 11px;
@@ -1939,9 +1935,6 @@ body.is-resizing-panes .sidebar {
   text-align: var(--editor-text-align, left);
   min-height: 46vh;
   word-break: break-word;
-}
-.editor-surface.typewriter-active {
-  padding-bottom: 52vh;
 }
 .editor-scroll.typewriter-active {
   padding-bottom: 52vh;
@@ -2575,15 +2568,6 @@ body.is-resizing-panes .sidebar {
   min-width: 0;
 }
 
-.template-section-label {
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--text-muted);
-  margin-top: 2px;
-}
-
 .panel-hint {
   margin: 0;
   font-size: 12.5px;
@@ -2704,103 +2688,10 @@ body.is-resizing-panes .sidebar {
   cursor: default;
 }
 
-.template-section-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 2px;
-}
-
-/* Şablon Kartları */
-.template-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: 10px;
-}
-.template-card {
-  position: relative;
-  padding: 13px 14px;
-  border-radius: 12px;
-  border: 1px solid var(--border-default);
-  background: var(--bg-app);
-  text-align: left;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  cursor: pointer;
-  transition: border-color 0.14s ease, background 0.14s ease;
-}
-.template-card-folder-row {
-  margin-top: auto;
-  padding-top: 8px;
-  border-top: 1px solid var(--border-subtle);
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-.template-card-folder-row svg {
-  width: 13.5px;
-  height: 13.5px;
-  color: var(--text-muted);
-  flex-shrink: 0;
-}
-.template-card-folder-row.has-bound-folder svg {
-  color: var(--accent-teal);
-}
-.tpl-folder-select {
-  flex: 1;
-  min-width: 0;
-  height: 26px;
-  padding: 0 7px;
-  border-radius: 7px;
-  border: 1px solid var(--border-subtle);
-  background: var(--bg-paper);
-  color: var(--text-secondary);
-  font-size: 11.5px;
-  cursor: pointer;
-}
-.tpl-folder-select:hover {
-  border-color: var(--border-strong);
-}
-.template-card-folder-row.has-bound-folder .tpl-folder-select {
-  border-color: rgba(31, 94, 107, 0.35);
-  background: var(--accent-teal-soft);
-  color: var(--accent-teal);
-  font-weight: 600;
-}
-.template-card-actions {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  display: inline-flex;
-  gap: 2px;
-}
-.template-card-actions .mini-action-btn {
-  width: 22px;
-  height: 22px;
-  font-size: 12px;
-  background: var(--bg-paper);
-  border: 1px solid var(--border-subtle);
-}
 .dock-icon-btn.active {
   background: var(--bg-active);
   border-color: var(--border-strong);
   color: var(--accent-copper-text);
-}
-.template-card:hover {
-  border-color: var(--accent-copper);
-  background: var(--bg-surface-soft);
-}
-.template-card strong {
-  font-family: var(--font-heading-ui);
-  font-size: 14px;
-  color: var(--text-heading);
-}
-.template-card span {
-  font-size: 12px;
-  color: var(--text-secondary);
-  line-height: 1.4;
 }
 
 /* Boş Başlangıç Ekranı */
@@ -2965,6 +2856,9 @@ body.is-resizing-panes .sidebar {
   }
   .editor-surface [data-page-push] {
     margin-top: 0 !important;
+  }
+  .editor-surface .a4-page-spacer {
+    display: none !important;
   }
   .editor-surface h1,
   .editor-surface h2,
