@@ -687,7 +687,7 @@ export function createNotebooksController(ctx) {
       {
         label: 'Yeni Not',
         icon: ICONS.plus,
-        action: () => ctx.openTemplateModal({ type: isJournalFolder ? 'journal' : 'writing', folder: node.path }),
+        action: () => ctx.openNewNoteModal({ type: isJournalFolder ? 'journal' : 'writing', folder: node.path }),
       },
       {
         label: 'Yeni Alt Klasör',

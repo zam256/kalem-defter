@@ -290,6 +290,113 @@ async function runSmokeTest(win) {
         const noteListRemoved = !document.getElementById('noteListPane');
         const calendarRemoved = !document.getElementById('miniCalendar');
         const blocksFeatureRemoved = !document.getElementById('slashMenu') && !document.getElementById('tabSettingsBlocks') && !document.getElementById('blockHandle');
+        const templatesRemoved =
+          !document.getElementById('btnTemplates') &&
+          !document.getElementById('customTemplateModal') &&
+          !document.getElementById('templateGrid') &&
+          !document.querySelector('[data-export="save-as-template"]') &&
+          Boolean(document.getElementById('newNoteModal')) &&
+          Boolean(document.getElementById('btnCreateNewNote'));
+
+        // A4 Sayfalama Gerçek DOM Testi (kullanıcı dosyasına dokunmadan)
+        let a4PaginationOk = false;
+        let a4PaginationInfo = null;
+        const paperCard = document.getElementById('paperCard');
+        const emptyState = document.getElementById('emptyState');
+        const docWorkspace = document.getElementById('docWorkspace');
+        const editorSurface = document.getElementById('editorSurface');
+        const a4PageGuides = document.getElementById('a4PageGuides');
+        if (paperCard && emptyState && docWorkspace && editorSurface && a4PageGuides) {
+          const prevEmptyHidden = emptyState.hidden;
+          const prevWsHidden = docWorkspace.hidden;
+          const prevHtml = editorSurface.innerHTML;
+          const prevMinH = paperCard.style.minHeight;
+          const prevGuides = a4PageGuides.innerHTML;
+          const prevTitleHidden = document.getElementById('docTitleBlock')?.hidden;
+          const waitRafs = () => new Promise((res) => requestAnimationFrame(() => requestAnimationFrame(res)));
+
+          emptyState.hidden = true;
+          docWorkspace.hidden = false;
+          const tb = document.getElementById('docTitleBlock');
+          if (tb) tb.hidden = true;
+
+          // 1) Çok uzun tek paragraf + ardından boş paragraf
+          const longSentence = 'Güven çok aldatıcı bir kelimedir, insanı güvende hissettirir ama asla ne olduğunu tam olarak bilemezsin. ';
+          const longP = document.createElement('p');
+          longP.textContent = longSentence.repeat(48);
+          const trailingP = document.createElement('p');
+          trailingP.innerHTML = '<br>';
+          editorSurface.innerHTML = '';
+          editorSurface.append(longP, trailingP);
+          window.dispatchEvent(new Event('resize'));
+          await waitRafs();
+
+          const pRect = paperCard.getBoundingClientRect();
+          const zoom = paperCard.offsetWidth ? pRect.width / paperCard.offsetWidth : 1;
+          const spacersAfterLong = editorSurface.querySelectorAll('.a4-page-spacer').length;
+          const breaksAfterLong = a4PageGuides.querySelectorAll('.a4-page-break').length;
+          const paperHAfterLong = paperCard.offsetHeight;
+
+          // Hiçbir metin satırı sayfa arası bandına (break band) çakışmamalı
+          let overlapCount = 0;
+          const breakBands = [...a4PageGuides.querySelectorAll('.a4-page-break')].map((b) => {
+            const top = parseFloat(b.style.top) || 0;
+            const h = parseFloat(b.style.height) || 26;
+            return { top, bottom: top + h };
+          });
+          const walker = document.createTreeWalker(editorSurface, NodeFilter.SHOW_TEXT);
+          const rng = document.createRange();
+          let tn;
+          while ((tn = walker.nextNode())) {
+            if (!tn.nodeValue || !tn.nodeValue.trim()) continue;
+            rng.selectNodeContents(tn);
+            for (const cr of rng.getClientRects()) {
+              if (cr.height <= 0) continue;
+              const rTop = (cr.top - pRect.top) / zoom;
+              const rBot = (cr.bottom - pRect.top) / zoom;
+              for (const bb of breakBands) {
+                if (rBot > bb.top + 1 && rTop < bb.bottom - 1) overlapCount += 1;
+              }
+            }
+          }
+          const trailRect = trailingP.getBoundingClientRect();
+          const trailTop = (trailRect.top - pRect.top) / zoom;
+          const trailBot = (trailRect.bottom - pRect.top) / zoom;
+          const trailOverlaps = breakBands.some((bb) => trailBot > bb.top + 1 && trailTop < bb.bottom - 1);
+
+          // 2) Kısa metne geri küçültme → spacer ve sayfa kırılımı temizlenmeli
+          editorSurface.innerHTML = '<p>Kısa tek sayfa metni.</p>';
+          window.dispatchEvent(new Event('resize'));
+          await waitRafs();
+          const spacersAfterShort = editorSurface.querySelectorAll('.a4-page-spacer').length;
+          const breaksAfterShort = a4PageGuides.querySelectorAll('.a4-page-break').length;
+
+          // Geri al
+          emptyState.hidden = prevEmptyHidden;
+          docWorkspace.hidden = prevWsHidden;
+          if (tb && prevTitleHidden !== undefined) tb.hidden = prevTitleHidden;
+          editorSurface.innerHTML = prevHtml;
+          paperCard.style.minHeight = prevMinH;
+          a4PageGuides.innerHTML = prevGuides;
+
+          a4PaginationInfo = {
+            spacersAfterLong,
+            breaksAfterLong,
+            paperHAfterLong,
+            overlapCount,
+            trailOverlaps,
+            spacersAfterShort,
+            breaksAfterShort,
+          };
+          a4PaginationOk =
+            spacersAfterLong >= 1 &&
+            breaksAfterLong >= 1 &&
+            paperHAfterLong >= 2260 &&
+            overlapCount === 0 &&
+            !trailOverlaps &&
+            spacersAfterShort === 0 &&
+            breaksAfterShort === 0;
+        }
         const hasNoteCountField = Array.isArray(treeRes?.data?.tree) && treeRes.data.tree.every((n) => n.type !== 'folder' || typeof n.noteCount === 'number');
         const customSelectCount = document.querySelectorAll('.cs-wrap .cs-trigger').length;
         const fontTrigger = document.getElementById('fontSelect')?.closest('.cs-wrap')?.querySelector('.cs-trigger');
@@ -372,6 +479,9 @@ async function runSmokeTest(win) {
           noteListRemoved,
           calendarRemoved,
           blocksFeatureRemoved,
+          templatesRemoved,
+          a4PaginationOk,
+          a4PaginationInfo,
           wikiLinkPlainBlue,
           wikiColor,
           customSelectCount,
@@ -403,6 +513,8 @@ async function runSmokeTest(win) {
       report.noteListRemoved &&
       report.calendarRemoved &&
       report.blocksFeatureRemoved &&
+      report.templatesRemoved &&
+      report.a4PaginationOk &&
       report.wikiLinkPlainBlue &&
       report.customSelectCount >= 3 &&
       report.fontPickerOk &&

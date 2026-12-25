@@ -159,10 +159,11 @@ async function main() {
     // 7. Bugünün günlüğü (rakamsız Türkçe ay klasörü!) + aynı güne ek günlük notu
     const jToday = await reqJson('/api/journal/today', {
       method: 'POST',
-      body: JSON.stringify({ templateId: 'sabah' }),
+      body: JSON.stringify({}),
     });
     assert.equal(jToday.created, true);
     assert.ok(/^Günlükler\/\d{4}\/[A-ZÇĞİÖŞÜa-zçğıöşü]+\/\d{4}-\d{2}-\d{2}\.md$/.test(jToday.doc.path), `Ay klasöründe sayı olmamalı: ${jToday.doc.path}`);
+    assert.ok(/\d{4}/.test(jToday.doc.meta.title), 'Günlük başlığı Türkçe tarih içermeli');
 
     // 7a. Ay klasörleri kronolojik sıralanmalı (Ocak -> Şubat -> Aralık)
     await reqJson('/api/journal/date', { method: 'POST', body: JSON.stringify({ date: '2026-01-15' }) });
@@ -206,7 +207,6 @@ async function main() {
       method: 'POST',
       body: JSON.stringify({
         date: jToday.doc.meta.date,
-        templateId: 'aksam',
         allowMultiple: true,
         titleSuffix: 'Akşam Değerlendirmesi',
       }),
@@ -259,55 +259,32 @@ async function main() {
     const folderZipExp = await backend.exportFolderZipBuffer('Yazılar');
     assert.ok(folderZipExp.buffer.length > 100 && folderZipExp.buffer[0] === 0x50 && folderZipExp.buffer[1] === 0x4b);
 
-    // 11. Serbest Yazı başlıksız (hideTitle: true) & Özel şablon CRUD
+    // 11. Başlıksız serbest yazı (hideTitle: true) & şablon uç noktaları kaldırılmış olmalı (404)
     const freeDoc = await reqJson('/api/doc', {
       method: 'POST',
-      body: JSON.stringify({ folder: 'Yazılar', templateId: 'serbest', body: 'Sadece saf bir serbest metin.' }),
+      body: JSON.stringify({ folder: 'Yazılar', hideTitle: true, body: 'Sadece saf bir serbest metin.' }),
     });
-    assert.equal(freeDoc.meta.hideTitle, true, 'Serbest Yazı varsayılan başlıksız olmalı');
+    assert.equal(freeDoc.meta.hideTitle, true, 'hideTitle=true korunmalı');
+    assert.equal(freeDoc.meta.title, 'Serbest Yazı', 'Başlıksız not varsayılan ad almalı');
     const freeDocxExp = await backend.exportDocx(freeDoc.path);
     assert.ok(freeDocxExp.buffer.length > 1000);
 
-    const tplCreated = await reqJson('/api/templates', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: 'Kitap Özeti',
-        category: 'Yazı',
-        description: 'Kitaptan alıntılar ve notlar.',
-        tags: 'kitap, alıntı',
-        mood: 'Odaklı',
-        hideTitle: false,
-        content: '## Önemli Alıntılar\n\n> İlk alıntı...',
-      }),
-    });
-    assert.equal(tplCreated.template.isCustom, true);
-    const tplUpdated = await reqJson('/api/templates', {
-      method: 'PUT',
-      body: JSON.stringify({
-        id: tplCreated.template.id,
-        name: 'Kitap Özeti v2',
-        category: 'Yazı',
-        description: 'Güncellenen şablon.',
-        tags: ['kitap'],
-        hideTitle: false,
-        content: '## Kitap Notları\n\nAna düşünce:',
-      }),
-    });
-    assert.equal(tplUpdated.template.name, 'Kitap Özeti v2');
-    const docFromTpl = await reqJson('/api/doc', {
-      method: 'POST',
-      body: JSON.stringify({ folder: 'Yazılar', title: 'Sapiens', templateId: tplCreated.template.id }),
-    });
-    assert.ok(docFromTpl.body.includes('## Kitap Notları'), 'Özel şablon içeriği gelmeli');
-    const tplAfterDel = await reqJson(`/api/templates?id=${encodeURIComponent(tplCreated.template.id)}`, { method: 'DELETE' });
-    assert.ok(!tplAfterDel.templates.some((t) => t.id === tplCreated.template.id));
+    for (const [m, u] of [
+      ['GET', '/api/templates'],
+      ['POST', '/api/templates'],
+      ['PUT', '/api/templates'],
+      ['DELETE', '/api/templates?id=serbest'],
+      ['PATCH', '/api/templates/folder'],
+    ]) {
+      const removedRes = await req(u, { method: m, body: m === 'GET' || m === 'DELETE' ? undefined : '{}' });
+      assert.equal(removedRes.status, 404, `${m} ${u} 404 dönmeli`);
+    }
 
     // 12. Gelen Kutusu & Geri Bağlantılar ([[wiki-link]])
     const inboxDoc = await reqJson('/api/doc', {
       method: 'POST',
       body: JSON.stringify({
         folder: 'Gelen Kutusu',
-        templateId: 'serbest',
         hideTitle: true,
         title: 'Hızlı Fikir',
         body: `Bu not [[${moved.path}|Lora Test Yazısı]] belgesine bağlanıyor.`,
@@ -518,58 +495,31 @@ async function main() {
       await fs.rm(cacheVault, { recursive: true, force: true });
     }
 
-    // 17. Şablon → klasör bağlama (hazır + özel şablon + klasör yeniden adlandırma senkronu)
-    const bindRes = await reqJson('/api/templates/folder', {
-      method: 'PATCH',
-      body: JSON.stringify({ id: 'serbest', folder: 'Yazılar/Denemeler' }),
-    });
-    assert.equal(bindRes.folder, 'Yazılar/Denemeler');
-    const tplsAfterBind = await reqJson('/api/templates');
-    assert.equal(tplsAfterBind.templates.find((t) => t.id === 'serbest')?.folder, 'Yazılar/Denemeler');
-
-    const boundFreeDoc = await reqJson('/api/doc', {
+    // 17. Şablonsuz doğrudan klasöre not oluşturma (açık klasör, alt klasör, kök dizin)
+    const directSubDoc = await reqJson('/api/doc', {
       method: 'POST',
-      body: JSON.stringify({ templateId: 'serbest', body: 'Bağlı serbest yazı.' }),
+      body: JSON.stringify({ folder: 'Yazılar/Denemeler', hideTitle: true, body: 'Alt klasör doğrudan notu.' }),
     });
-    assert.ok(boundFreeDoc.path.startsWith('Yazılar/Denemeler/'), `Bağlı klasöre gitmeli: ${boundFreeDoc.path}`);
+    assert.ok(directSubDoc.path.startsWith('Yazılar/Denemeler/'), `Alt klasöre gitmeli: ${directSubDoc.path}`);
+    assert.equal(directSubDoc.body.trim(), 'Alt klasör doğrudan notu.');
 
     const explicitInboxDoc = await reqJson('/api/doc', {
       method: 'POST',
-      body: JSON.stringify({ folder: 'Gelen Kutusu', templateId: 'serbest', body: 'Hızlı yakala.' }),
+      body: JSON.stringify({ folder: 'Gelen Kutusu', hideTitle: true, body: 'Hızlı yakala.' }),
     });
     assert.ok(explicitInboxDoc.path.startsWith('Gelen Kutusu/'), `Açık klasör öncelikli olmalı: ${explicitInboxDoc.path}`);
 
-    const boundCustomTpl = await reqJson('/api/templates', {
+    const directRootDoc = await reqJson('/api/doc', {
       method: 'POST',
-      body: JSON.stringify({
-        name: 'Deneme Şablonu',
-        category: 'Yazı',
-        folder: 'Yazılar/Denemeler',
-        description: 'Klasöre bağlı özel şablon.',
-        content: '## Taslak\n\nMetin...',
-      }),
+      body: JSON.stringify({ folder: '', title: 'DogrudanKok', hideTitle: false, body: 'Kök notu.' }),
     });
-    assert.equal(boundCustomTpl.template.folder, 'Yazılar/Denemeler');
-    const boundCustomDoc = await reqJson('/api/doc', {
-      method: 'POST',
-      body: JSON.stringify({ title: 'Bağlı Özel', templateId: boundCustomTpl.template.id }),
-    });
-    assert.ok(boundCustomDoc.path.startsWith('Yazılar/Denemeler/'), `Özel şablon bağlı klasöre gitmeli: ${boundCustomDoc.path}`);
+    assert.equal(directRootDoc.folder, '');
+    assert.equal(directRootDoc.path, 'DogrudanKok.md');
 
     await reqJson('/api/folders', {
       method: 'PATCH',
       body: JSON.stringify({ path: 'Yazılar/Denemeler', toFolder: 'Yazılar', newName: 'DenemeArsivi' }),
     });
-    const tplsAfterRename = await reqJson('/api/templates');
-    assert.equal(tplsAfterRename.templates.find((t) => t.id === 'serbest')?.folder, 'Yazılar/DenemeArsivi');
-    assert.equal(tplsAfterRename.templates.find((t) => t.id === boundCustomTpl.template.id)?.folder, 'Yazılar/DenemeArsivi');
-
-    const unbindRes = await reqJson('/api/templates/folder', {
-      method: 'PATCH',
-      body: JSON.stringify({ id: 'serbest', folder: '' }),
-    });
-    assert.equal(unbindRes.folder, '');
-    await reqJson(`/api/templates?id=${encodeURIComponent(boundCustomTpl.template.id)}`, { method: 'DELETE' });
 
     // 18. Joplin modüler klasör sıralama, çok katmanlı yuvalama & zengin ağaç alanları
     const fA = await reqJson('/api/folders', { method: 'POST', body: JSON.stringify({ parent: '', name: 'KatmanA' }) });

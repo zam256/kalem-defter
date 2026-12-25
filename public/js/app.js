@@ -1,4 +1,5 @@
 import { RichEditor } from './editor.js';
+import { paginateEditorSurface } from './a4-pagination.js';
 import { DEFAULT_FONT, escapeHtml, sanitizeFontName } from './markdown-codec.js';
 import { createNotebooksController } from './notebooks.js';
 import { enhanceAllSelects, syncCustomSelect } from './custom-select.js';
@@ -16,9 +17,6 @@ const MONTH_NAMES = [
 ];
 
 const WIDTH_MAP = { narrow: '600px', medium: '740px', wide: '920px', full: '1080px' };
-const A4_HEIGHT_PX = (297 / 25.4) * 96; // 1122.52 px (gerçek ISO A4 yüksekliği @ 96dpi)
-const PAGE_GAP_PX = 26;
-const PAGE_STEP_PX = A4_HEIGHT_PX + PAGE_GAP_PX;
 const SYSTEM_FOLDERS = new Set(['Gelen Kutusu', 'Günlükler']);
 const PAGE_ZOOM_MIN = 50;
 const PAGE_ZOOM_MAX = 200;
@@ -29,7 +27,6 @@ const state = {
   config: null,
   fonts: [],
   systemFonts: [],
-  templates: [],
   deletedSystemFolders: [],
   alignPageScope: false,
   today: '',
@@ -53,12 +50,10 @@ const state = {
   saveTimer: null,
   searchTimer: null,
   newDocParentFolder: 'Yazılar',
-  newNoteType: 'journal',
+  newNoteType: 'writing',
   newFolderType: 'notebook',
   folderParentPreset: 'Yazılar',
-  returnToTemplateAfterFolder: false,
-  returnToCustomTemplateAfterFolder: false,
-  editingTemplateId: '',
+  returnToNewNoteAfterFolder: false,
   baseTodayWordsExclActive: 0,
   dragging: null,
   pageZoom: 100,
@@ -87,7 +82,6 @@ const els = {
   btnNewFolder: $('btnNewFolder'),
   btnTrash: $('btnTrash'),
   trashCountBadge: $('trashCountBadge'),
-  btnTemplates: $('btnTemplates'),
   btnToggleSidebar: $('btnToggleSidebar'),
   fontSelect: $('fontSelect'),
   btnFontDec: $('btnFontDec'),
@@ -163,7 +157,7 @@ const els = {
   searchModal: $('searchModal'),
   searchInput: $('searchInput'),
   searchResults: $('searchResults'),
-  templateModal: $('templateModal'),
+  newNoteModal: $('newNoteModal'),
   btnNewTypeJournal: $('btnNewTypeJournal'),
   btnNewTypeWriting: $('btnNewTypeWriting'),
   newJournalFields: $('newJournalFields'),
@@ -177,21 +171,7 @@ const els = {
   newDocTitle: $('newDocTitle'),
   newDocFolder: $('newDocFolder'),
   btnQuickNewFolderInModal: $('btnQuickNewFolderInModal'),
-  btnOpenNewTemplate: $('btnOpenNewTemplate'),
-  templateGrid: $('templateGrid'),
-  customTemplateModal: $('customTemplateModal'),
-  customTemplateModalTitle: $('customTemplateModalTitle'),
-  tplName: $('tplName'),
-  tplCategory: $('tplCategory'),
-  tplDesc: $('tplDesc'),
-  tplFolderField: $('tplFolderField'),
-  tplFolder: $('tplFolder'),
-  btnQuickNewFolderInTplModal: $('btnQuickNewFolderInTplModal'),
-  tplTags: $('tplTags'),
-  tplMood: $('tplMood'),
-  tplHideTitle: $('tplHideTitle'),
-  tplContent: $('tplContent'),
-  btnSaveCustomTemplate: $('btnSaveCustomTemplate'),
+  btnCreateNewNote: $('btnCreateNewNote'),
   folderModal: $('folderModal'),
   btnFolderTypeNotebook: $('btnFolderTypeNotebook'),
   btnFolderTypeJournal: $('btnFolderTypeJournal'),
@@ -402,66 +382,23 @@ function setPageZoom(nextPct, { persist = true, preserveScroll = true } = {}) {
 
 let _updatingGuides = false;
 function updateA4Guides() {
-  if (_updatingGuides || !els.a4PageGuides || !els.paperCard || !state.activeDoc) return;
+  if (_updatingGuides || !els.a4PageGuides || !els.paperCard) return;
+  if (!state.activeDoc && (!els.docWorkspace || els.docWorkspace.hidden)) return;
   _updatingGuides = true;
   try {
-    // Önceki sayfa itme boşluklarını sıfırla
-    els.editorSurface?.querySelectorAll('[data-page-push]').forEach((el) => {
-      el.style.marginTop = el.dataset.origMarginTop || '';
-      delete el.dataset.pagePush;
-      delete el.dataset.origMarginTop;
+    const res = paginateEditorSurface({
+      editorSurface: els.editorSurface,
+      paperCard: els.paperCard,
+      a4PageGuides: els.a4PageGuides,
+      statPages: els.statPages,
+      markdownSource: els.markdownSource,
+      isReadMode: els.appShell.classList.contains('read-mode'),
     });
-
-    if (els.appShell.classList.contains('read-mode')) {
-      els.a4PageGuides.innerHTML = '';
-      return;
+    if (res.mutated) {
+      syncPaperZoomStage();
+      editor.updateSmoothCaret();
+      editor.scrollCaretIntoViewIfNeeded();
     }
-
-    // Sayfa sınırını aşan doğrudan blokları boşluk bandının altına it
-    const paperRect = els.paperCard.getBoundingClientRect();
-    const zoom = els.paperCard.offsetWidth ? paperRect.width / els.paperCard.offsetWidth : 1;
-    if (zoom > 0 && els.editorSurface && !els.editorSurface.hidden) {
-      const blocks = [...els.editorSurface.children];
-      for (const blk of blocks) {
-        if (blk.nodeType !== Node.ELEMENT_NODE) continue;
-        const r = blk.getBoundingClientRect();
-        const topPx = (r.top - paperRect.top) / zoom;
-        const botPx = (r.bottom - paperRect.top) / zoom;
-        const hPx = botPx - topPx;
-        if (hPx <= 0 || hPx > A4_HEIGHT_PX * 0.85) continue;
-        const pageIdx = Math.floor(Math.max(0, topPx) / PAGE_STEP_PX);
-        const pageContentEnd = pageIdx * PAGE_STEP_PX + A4_HEIGHT_PX - 52;
-        if (topPx < pageContentEnd && botPx > pageContentEnd) {
-          const nextPageStart = (pageIdx + 1) * PAGE_STEP_PX + 48;
-          const push = Math.max(0, Math.round(nextPageStart - topPx));
-          if (push > 0 && push < A4_HEIGHT_PX) {
-            blk.dataset.origMarginTop = blk.style.marginTop || '';
-            blk.dataset.pagePush = String(push);
-            const curMargin = parseFloat(window.getComputedStyle(blk).marginTop) || 0;
-            blk.style.marginTop = `${Math.round(curMargin + push)}px`;
-          }
-        }
-      }
-    }
-
-    const h = els.paperCard.scrollHeight;
-    const pageCount = Math.max(1, Math.ceil((h - 6) / PAGE_STEP_PX));
-    if (els.statPages) {
-      els.statPages.textContent = `${pageCount} A4 sayfa`;
-    }
-    const frag = document.createDocumentFragment();
-    for (let p = 2; p <= pageCount; p++) {
-      const band = document.createElement('div');
-      band.className = 'a4-page-break';
-      band.style.top = `${Math.round((p - 1) * PAGE_STEP_PX - PAGE_GAP_PX)}px`;
-      band.style.height = `${PAGE_GAP_PX}px`;
-      const lbl = document.createElement('span');
-      lbl.textContent = `Sayfa ${p}`;
-      band.appendChild(lbl);
-      frag.appendChild(band);
-    }
-    els.a4PageGuides.innerHTML = '';
-    els.a4PageGuides.appendChild(frag);
   } finally {
     _updatingGuides = false;
   }
@@ -709,25 +646,8 @@ function populateFolderSelects() {
       ? state.folderParentPreset
       : '';
   }
-  if (els.tplFolder) {
-    const prevVal = els.tplFolder.value;
-    const tplOpts = [
-      '<option value="">Bağlı klasör yok (o an seçili klasör)</option>',
-      '<option value="/">Ana Klasör</option>',
-    ];
-    for (const f of state.folders) {
-      tplOpts.push(`<option value="${escapeHtml(f)}">${escapeHtml(f)}</option>`);
-    }
-    els.tplFolder.innerHTML = tplOpts.join('');
-    if (prevVal === '/' || state.folders.includes(prevVal)) {
-      els.tplFolder.value = prevVal;
-    } else {
-      els.tplFolder.value = '';
-    }
-  }
-  if (els.templateModal && !els.templateModal.hidden) {
-    renderTemplateCards();
-  }
+  syncCustomSelect(els.newDocFolder);
+  if (els.newFolderParent) syncCustomSelect(els.newFolderParent);
 }
 
 function updateLiveStats() {
@@ -786,7 +706,7 @@ const notebooks = createNotebooksController({
   showToast,
   isSystemFolderPath,
   openDoc: (docPath) => openDoc(docPath),
-  openTemplateModal: (opts) => openTemplateModal(opts),
+  openNewNoteModal: (opts) => openNewNoteModal(opts),
   openFolderModal: (parent) => openFolderModal(parent),
   promptRenameFolder: (node) => promptRenameFolder(node),
   moveFolderToFolder: (from, to, opts) => moveFolderToFolder(from, to, opts),
@@ -1091,7 +1011,6 @@ async function moveFolderToFolder(folderPath, toFolder, opts = {}) {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
-    if (res.templates) state.templates = res.templates;
     if (res.folderOrder) state.folderOrder = res.folderOrder;
     if (!res.moved && !hasAnchor) return;
     if (res.moved) {
@@ -1264,7 +1183,6 @@ async function promptRenameFolder(node) {
       method: 'PATCH',
       body: JSON.stringify({ path: node.path, toFolder: parent, newName: next.trim() }),
     });
-    if (res.templates) state.templates = res.templates;
     if (res.folderOrder) state.folderOrder = res.folderOrder;
     if (state.activeDoc && state.activeDoc.path.startsWith(node.path + '/')) {
       state.activeDoc.path = res.path + state.activeDoc.path.slice(node.path.length);
@@ -1330,7 +1248,7 @@ async function trashDoc(docPath) {
   }
 }
 
-/* --- Modallar: Arama, Şablon, Çöp Kutusu, Ayarlar, Geçmiş --- */
+/* --- Modallar: Arama, Yeni Not, Çöp Kutusu, Ayarlar, Geçmiş --- */
 
 function openModal(el) {
   el.hidden = false;
@@ -1459,10 +1377,16 @@ function updateJournalModalPreview() {
   } else {
     els.newJournalPathBadge.textContent = basePath;
   }
+
+  if (state.newNoteType === 'journal' && els.btnCreateNewNote) {
+    els.btnCreateNewNote.textContent = existingPath && !els.chkAllowMultipleJournal.checked
+      ? 'Günlüğü Aç'
+      : 'Günlük Oluştur';
+  }
 }
 
 function setNewNoteType(type) {
-  state.newNoteType = type === 'writing' ? 'writing' : 'journal';
+  state.newNoteType = type === 'journal' ? 'journal' : 'writing';
   const isJournal = state.newNoteType === 'journal';
   els.btnNewTypeJournal.classList.toggle('active', isJournal);
   els.btnNewTypeJournal.setAttribute('aria-selected', String(isJournal));
@@ -1470,211 +1394,56 @@ function setNewNoteType(type) {
   els.btnNewTypeWriting.setAttribute('aria-selected', String(!isJournal));
   els.newJournalFields.hidden = !isJournal;
   els.newWritingFields.hidden = isJournal;
-  if (isJournal) updateJournalModalPreview();
-  renderTemplateCards();
-  if (isJournal) els.newJournalSuffix.focus();
-  else els.newDocTitle.focus();
+  if (isJournal) {
+    updateJournalModalPreview();
+    els.newJournalSuffix.focus();
+  } else {
+    if (els.btnCreateNewNote) els.btnCreateNewNote.textContent = 'Oluştur';
+    els.newDocTitle.focus();
+  }
 }
 
-function buildTemplateFolderOptionsHtml(selectedVal = '') {
-  const opts = [
-    '<option value="">Klasör bağla…</option>',
-    `<option value="/"${selectedVal === '/' ? ' selected' : ''}>Ana Klasör</option>`,
-  ];
-  const hasSelected = !selectedVal || selectedVal === '/' || state.folders.includes(selectedVal);
-  for (const f of state.folders) {
-    opts.push(`<option value="${escapeHtml(f)}"${selectedVal === f ? ' selected' : ''}>${escapeHtml(f)}</option>`);
-  }
-  if (!hasSelected) {
-    opts.push(`<option value="${escapeHtml(selectedVal)}" selected>${escapeHtml(selectedVal)} (bulunamadı)</option>`);
-  }
-  return opts.join('');
-}
-
-function renderTemplateCards() {
-  const isJournal = state.newNoteType === 'journal';
-  els.templateGrid.innerHTML = '';
-
-  const filtered = state.templates.filter((tpl) => {
-    if (isJournal) return tpl.id === 'serbest' || tpl.category === 'Günlük';
-    return tpl.id === 'serbest' || tpl.category !== 'Günlük';
-  });
-  const list = filtered.length ? filtered : state.templates;
-
-  for (const tpl of list) {
-    const displayName = isJournal && tpl.id === 'serbest' ? 'Serbest Günlük' : tpl.name;
-    const boundVal = !isJournal ? (tpl.folder || '') : '';
-    const card = document.createElement('div');
-    card.className = 'template-card';
-    card.setAttribute('role', 'button');
-    card.tabIndex = 0;
-    card.innerHTML = `
-      ${tpl.isCustom ? `
-        <span class="template-card-actions">
-          <span role="button" tabindex="0" class="mini-action-btn" data-tpl-act="edit" title="Şablonu düzenle">✎</span>
-          <span role="button" tabindex="0" class="mini-action-btn" data-tpl-act="del" title="Şablonu sil">×</span>
-        </span>
-      ` : ''}
-      <strong style="${tpl.isCustom ? 'padding-right:48px;' : ''}">${escapeHtml(displayName)}</strong>
-      <span>${escapeHtml(tpl.description)}</span>
-      ${!isJournal ? `
-        <div class="template-card-folder-row${boundVal ? ' has-bound-folder' : ''}" title="Bu şablonla oluşturulan notların gideceği klasör">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
-          <select class="tpl-folder-select" aria-label="${escapeHtml(displayName)} bağlı klasörü">
-            ${buildTemplateFolderOptionsHtml(boundVal)}
-          </select>
-        </div>
-      ` : ''}
-    `;
-
-    const folderSel = card.querySelector('.tpl-folder-select');
-    if (folderSel) {
-      ['click', 'mousedown', 'keydown'].forEach((evt) => {
-        folderSel.addEventListener(evt, (e) => e.stopPropagation());
+async function submitNewNote() {
+  if (state.dirty) await flushSave();
+  try {
+    if (state.newNoteType === 'journal') {
+      const dateStr = els.newJournalDate.value || state.today;
+      const existingPath = findJournalPathForDate(dateStr);
+      const allowMultiple = Boolean(existingPath && els.chkAllowMultipleJournal.checked);
+      const titleSuffix = els.newJournalSuffix.value.trim();
+      const res = await api('/api/journal/date', {
+        method: 'POST',
+        body: JSON.stringify({
+          date: dateStr,
+          allowMultiple,
+          titleSuffix,
+        }),
       });
-      folderSel.addEventListener('change', async (e) => {
-        e.stopPropagation();
-        const nextFolder = folderSel.value;
-        try {
-          const res = await api('/api/templates/folder', {
-            method: 'PATCH',
-            body: JSON.stringify({ id: tpl.id, folder: nextFolder }),
-          });
-          state.templates = res.templates || state.templates;
-          renderTemplateCards();
-          if (nextFolder) {
-            const label = nextFolder === '/' ? 'Ana Klasör' : nextFolder;
-            showToast(`"${displayName}" → ${label} klasörüne bağlandı`);
-          } else {
-            showToast(`"${displayName}" klasör bağlantısı kaldırıldı`);
-          }
-        } catch (err) {
-          showToast(`Bağlanamadı: ${err.message}`);
-          folderSel.value = boundVal;
-        }
+      closeModal(els.newNoteModal);
+      await refreshTree();
+      showDoc(res.doc);
+      showToast(res.created ? 'Günlük tarih klasörüne oluşturuldu' : 'Mevcut günlük sayfası açıldı');
+      editor.focus();
+    } else {
+      const userTitle = els.newDocTitle.value.trim();
+      const hideTitle = !userTitle;
+      const title = userTitle || 'Serbest Yazı';
+      const folder = els.newDocFolder.value;
+      const doc = await api('/api/doc', {
+        method: 'POST',
+        body: JSON.stringify({ folder, title, hideTitle }),
       });
+      closeModal(els.newNoteModal);
+      await refreshTree();
+      showDoc(doc);
+      editor.focus();
     }
-
-    const activateCard = async () => {
-      if (state.dirty) await flushSave();
-      try {
-        if (isJournal) {
-          const dateStr = els.newJournalDate.value || state.today;
-          const existingPath = findJournalPathForDate(dateStr);
-          const allowMultiple = Boolean(existingPath && els.chkAllowMultipleJournal.checked);
-          let titleSuffix = els.newJournalSuffix.value.trim();
-          if (allowMultiple && !titleSuffix && tpl.id !== 'serbest') {
-            titleSuffix = tpl.name;
-          }
-          const res = await api('/api/journal/date', {
-            method: 'POST',
-            body: JSON.stringify({
-              date: dateStr,
-              templateId: tpl.id === 'serbest' ? '' : tpl.id,
-              allowMultiple,
-              titleSuffix,
-            }),
-          });
-          closeModal(els.templateModal);
-          await refreshTree();
-          showDoc(res.doc);
-          showToast(res.created ? 'Günlük tarih klasörüne oluşturuldu' : 'Mevcut günlük sayfası açıldı');
-        } else {
-          const userTitle = els.newDocTitle.value.trim();
-          const hideTitle = Boolean(tpl.hideTitle);
-          const title = userTitle || (tpl.id === 'serbest' ? 'Serbest Yazı' : tpl.name);
-          const boundFolder = tpl.folder ? (tpl.folder === '/' ? '' : tpl.folder) : '';
-          const folder = tpl.folder ? boundFolder : els.newDocFolder.value;
-          const doc = await api('/api/doc', {
-            method: 'POST',
-            body: JSON.stringify({ folder, title, templateId: tpl.id, hideTitle }),
-          });
-          closeModal(els.templateModal);
-          await refreshTree();
-          showDoc(doc);
-          if (tpl.folder) {
-            showToast(`"${doc.meta.title}" → ${folder || 'Ana Klasör'} klasöründe oluşturuldu`);
-          }
-          if (hideTitle) {
-            editor.focus();
-          } else {
-            els.docTitleInput.select();
-          }
-        }
-      } catch (err) {
-        showToast(`Oluşturulamadı: ${err.message}`);
-      }
-    };
-
-    card.addEventListener('keydown', (e) => {
-      if (e.target === card && (e.key === 'Enter' || e.key === ' ')) {
-        e.preventDefault();
-        activateCard();
-      }
-    });
-
-    card.addEventListener('click', async (e) => {
-      if (e.target.closest('.template-card-folder-row')) return;
-      const actEl = e.target.closest('[data-tpl-act]');
-      if (actEl) {
-        e.stopPropagation();
-        const act = actEl.dataset.tplAct;
-        if (act === 'edit') {
-          openCustomTemplateModal(tpl);
-        } else if (act === 'del') {
-          const ok = await openConfirmDialog({
-            title: 'Şablonu Sil',
-            message: `"${tpl.name}" şablonu silinsin mi?`,
-            confirmText: 'Sil',
-            danger: true,
-          });
-          if (!ok) return;
-          const res = await api(`/api/templates?id=${encodeURIComponent(tpl.id)}`, { method: 'DELETE' });
-          state.templates = res.templates || [];
-          renderTemplateCards();
-          showToast('Şablon silindi');
-        }
-        return;
-      }
-      await activateCard();
-    });
-    els.templateGrid.appendChild(card);
+  } catch (err) {
+    showToast(`Oluşturulamadı: ${err.message}`);
   }
-  enhanceAllSelects(els.templateGrid);
 }
 
-function syncTplFolderFieldVisibility() {
-  if (!els.tplFolderField) return;
-  els.tplFolderField.hidden = els.tplCategory.value === 'Günlük';
-}
-
-function openCustomTemplateModal(tpl = null) {
-  populateFolderSelects();
-  state.editingTemplateId = tpl && tpl.isCustom ? tpl.id : '';
-  els.customTemplateModalTitle.textContent = state.editingTemplateId ? 'Şablonu Düzenle' : 'Yeni Şablon Ekle';
-  els.tplName.value = tpl?.name || '';
-  els.tplCategory.value = tpl?.category === 'Günlük' ? 'Günlük' : (tpl?.category === 'Yazı' ? 'Yazı' : (state.newNoteType === 'journal' ? 'Günlük' : 'Yazı'));
-  els.tplDesc.value = tpl?.description || '';
-  const tplFolderVal = tpl?.folder || '';
-  if (els.tplFolder) {
-    if (tplFolderVal && tplFolderVal !== '/' && !state.folders.includes(tplFolderVal)) {
-      const opt = document.createElement('option');
-      opt.value = tplFolderVal;
-      opt.textContent = `${tplFolderVal} (bulunamadı)`;
-      els.tplFolder.appendChild(opt);
-    }
-    els.tplFolder.value = tplFolderVal;
-  }
-  syncTplFolderFieldVisibility();
-  els.tplTags.value = Array.isArray(tpl?.tags) ? tpl.tags.join(', ') : '';
-  els.tplMood.value = tpl?.mood || '';
-  els.tplHideTitle.checked = Boolean(tpl?.hideTitle);
-  els.tplContent.value = tpl?.content || '';
-  openModal(els.customTemplateModal);
-  els.tplName.focus();
-}
-
-function openTemplateModal(opts = {}) {
+function openNewNoteModal(opts = {}) {
   const activeIsJournal = Boolean(state.activeDoc?.meta?.isJournal);
   const defaultType = opts.type || (activeIsJournal ? 'journal' : 'writing');
   if (opts.folder !== undefined) {
@@ -1689,7 +1458,7 @@ function openTemplateModal(opts = {}) {
   els.newJournalSuffix.value = '';
   els.chkAllowMultipleJournal.checked = true;
   populateFolderSelects();
-  openModal(els.templateModal);
+  openModal(els.newNoteModal);
   setNewNoteType(defaultType);
 }
 
@@ -1708,10 +1477,9 @@ function setFolderModalType(type) {
   }
 }
 
-function openFolderModal(parent = '', { returnToTemplate = false, returnToCustomTemplate = false } = {}) {
+function openFolderModal(parent = '', { returnToNewNote = false } = {}) {
   state.folderParentPreset = parent;
-  state.returnToTemplateAfterFolder = returnToTemplate;
-  state.returnToCustomTemplateAfterFolder = returnToCustomTemplate;
+  state.returnToNewNoteAfterFolder = returnToNewNote;
   els.newFolderName.value = '';
   populateFolderSelects();
   openModal(els.folderModal);
@@ -2145,7 +1913,6 @@ async function submitCapture() {
       method: 'POST',
       body: JSON.stringify({
         folder: 'Gelen Kutusu',
-        templateId: 'serbest',
         hideTitle: true,
         title: 'Hızlı Not',
         tags,
@@ -2313,14 +2080,13 @@ function bindUI() {
     }
   });
   els.emptyTodayBtn.addEventListener('click', () => openJournalDate(state.today));
-  els.emptyNewBtn.addEventListener('click', () => openTemplateModal({ type: 'writing', folder: getDefaultWritingFolder() }));
-  els.btnNewDoc.addEventListener('click', () => openTemplateModal());
-  els.btnTemplates.addEventListener('click', () => openTemplateModal());
+  els.emptyNewBtn.addEventListener('click', () => openNewNoteModal({ type: 'writing', folder: getDefaultWritingFolder() }));
+  els.btnNewDoc.addEventListener('click', () => openNewNoteModal());
   els.btnNewFolder.addEventListener('click', () => openFolderModal(''));
   els.btnQuickSearch.addEventListener('click', openSearchModal);
   els.btnTrash.addEventListener('click', openTrashModal);
 
-  // Birleşik Yeni Not modal olayları
+  // Sadeleştirilmiş Yeni Not modal olayları
   els.btnNewTypeJournal.addEventListener('click', () => setNewNoteType('journal'));
   els.btnNewTypeWriting.addEventListener('click', () => setNewNoteType('writing'));
   els.newJournalDate.addEventListener('change', updateJournalModalPreview);
@@ -2328,48 +2094,20 @@ function bindUI() {
   els.chkAllowMultipleJournal.addEventListener('change', updateJournalModalPreview);
   els.btnOpenExistingJournal.addEventListener('click', () => {
     const dateStr = els.newJournalDate.value || state.today;
-    closeModal(els.templateModal);
+    closeModal(els.newNoteModal);
     openJournalDate(dateStr);
   });
   els.btnQuickNewFolderInModal.addEventListener('click', () => {
-    openFolderModal(els.newDocFolder.value || '', { returnToTemplate: true });
+    openFolderModal(els.newDocFolder.value || '', { returnToNewNote: true });
   });
-  els.btnQuickNewFolderInTplModal?.addEventListener('click', () => {
-    const preset = els.tplFolder?.value && els.tplFolder.value !== '/' ? els.tplFolder.value : '';
-    openFolderModal(preset, { returnToCustomTemplate: true });
-  });
-  els.tplCategory?.addEventListener('change', syncTplFolderFieldVisibility);
-  els.btnOpenNewTemplate.addEventListener('click', () => openCustomTemplateModal(null));
-  els.btnSaveCustomTemplate.addEventListener('click', async () => {
-    const name = els.tplName.value.trim();
-    if (!name) {
-      els.tplName.focus();
-      return showToast('Lütfen bir şablon adı yaz');
-    }
-    const payload = {
-      name,
-      category: els.tplCategory.value,
-      description: els.tplDesc.value.trim(),
-      folder: els.tplCategory.value === 'Günlük' ? '' : (els.tplFolder?.value || ''),
-      tags: els.tplTags.value.trim(),
-      mood: els.tplMood.value,
-      hideTitle: els.tplHideTitle.checked,
-      content: els.tplContent.value,
-    };
-    try {
-      const res = state.editingTemplateId
-        ? await api('/api/templates', { method: 'PUT', body: JSON.stringify({ id: state.editingTemplateId, ...payload }) })
-        : await api('/api/templates', { method: 'POST', body: JSON.stringify(payload) });
-      state.templates = res.templates || state.templates;
-      closeModal(els.customTemplateModal);
-      if (!els.templateModal.hidden) {
-        setNewNoteType(payload.category === 'Günlük' ? 'journal' : 'writing');
+  els.btnCreateNewNote.addEventListener('click', submitNewNote);
+  [els.newDocTitle, els.newJournalDate, els.newJournalSuffix].forEach((inputEl) => {
+    inputEl?.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        submitNewNote();
       }
-      showToast(state.editingTemplateId ? 'Şablon güncellendi' : `"${name}" şablonu eklendi`);
-      state.editingTemplateId = '';
-    } catch (err) {
-      showToast(`Şablon kaydedilemedi: ${err.message}`);
-    }
+    });
   });
 
   // Yeni Klasör / Not Defteri modal olayları
@@ -2384,7 +2122,7 @@ function bindUI() {
   els.btnConfirmNewFolder.addEventListener('click', async () => {
     if (state.newFolderType === 'journal') {
       closeModal(els.folderModal);
-      closeModal(els.templateModal);
+      closeModal(els.newNoteModal);
       await openJournalDate(state.today);
       return;
     }
@@ -2404,16 +2142,12 @@ function bindUI() {
       notebooks.persistExpanded();
       closeModal(els.folderModal);
       await refreshTree();
-      if (state.returnToTemplateAfterFolder) {
-        state.returnToTemplateAfterFolder = false;
+      if (state.returnToNewNoteAfterFolder) {
+        state.returnToNewNoteAfterFolder = false;
         state.newDocParentFolder = created.path;
         populateFolderSelects();
         els.newDocFolder.value = created.path;
-      }
-      if (state.returnToCustomTemplateAfterFolder) {
-        state.returnToCustomTemplateAfterFolder = false;
-        populateFolderSelects();
-        if (els.tplFolder) els.tplFolder.value = created.path;
+        syncCustomSelect(els.newDocFolder);
       }
       showToast(`"${created.name}" klasörü oluşturuldu`);
     } catch (err) {
@@ -2684,19 +2418,6 @@ function bindUI() {
       const kind = btn.dataset.export;
       const p = encodeURIComponent(state.activeDoc.path);
       const fp = encodeURIComponent(state.activeDoc.folder || '');
-      if (kind === 'save-as-template') {
-        openCustomTemplateModal({
-          name: state.activeDoc.meta.title || 'Yeni Şablon',
-          category: state.activeDoc.meta.isJournal ? 'Günlük' : 'Yazı',
-          description: 'Mevcut yazıdan oluşturulan şablon.',
-          folder: state.activeDoc.meta.isJournal ? '' : (state.activeDoc.folder || '/'),
-          tags: state.activeDoc.meta.tags || [],
-          mood: state.activeDoc.meta.mood || '',
-          hideTitle: Boolean(state.activeDoc.meta.hideTitle),
-          content: editor.getMarkdown(),
-        });
-        return;
-      }
       if (window.desktopApi?.exportFile) {
         try {
           if (kind === 'doc-pdf') {
@@ -2846,7 +2567,7 @@ function bindUI() {
       openJournalDate(state.today);
     } else if (matchesShortcut(e, s.newNote)) {
       e.preventDefault();
-      openTemplateModal();
+      openNewNoteModal();
     } else if (matchesShortcut(e, s.toggleReadMode)) {
       e.preventDefault();
       if (state.activeDoc) {
@@ -2866,10 +2587,9 @@ function bindUI() {
       else if (els.inputPromptModal && !els.inputPromptModal.hidden) settleInputPrompt(null);
       else if (!els.linkedNoteModal.hidden) closeLinkedNoteModal();
       else if (!els.captureModal.hidden) closeModal(els.captureModal);
-      else if (!els.customTemplateModal.hidden) closeModal(els.customTemplateModal);
       else if (!els.folderModal.hidden) closeModal(els.folderModal);
       else if (!els.searchModal.hidden) closeModal(els.searchModal);
-      else if (!els.templateModal.hidden) closeModal(els.templateModal);
+      else if (!els.newNoteModal.hidden) closeModal(els.newNoteModal);
       else if (!els.trashModal.hidden) closeModal(els.trashModal);
       else if (!els.settingsModal.hidden) closeModal(els.settingsModal);
       else if (!els.historyDrawer.hidden) els.historyDrawer.hidden = true;
@@ -2912,7 +2632,6 @@ async function init() {
     const boot = await api('/api/config');
     state.config = boot.config;
     state.fonts = boot.fonts || [];
-    state.templates = boot.templates || [];
     state.deletedSystemFolders = boot.deletedSystemFolders || [];
     state.today = boot.today;
 
