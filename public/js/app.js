@@ -354,9 +354,10 @@ function setPageZoom(nextPct, { persist = true, preserveScroll = true } = {}) {
 }
 
 let _updatingGuides = false;
-function updateA4Guides() {
-  if (_updatingGuides || !els.a4PageGuides || !els.paperCard) return;
-  if (!state.activeDoc && (!els.docWorkspace || els.docWorkspace.hidden)) return;
+let _fontsReadyListenerAttached = false;
+function updateA4Guides({ force = false } = {}) {
+  if (_updatingGuides || !els.a4PageGuides || !els.paperCard) return { mutated: false, pageCount: 1 };
+  if (!state.activeDoc && (!els.docWorkspace || els.docWorkspace.hidden)) return { mutated: false, pageCount: 1 };
   _updatingGuides = true;
   try {
     const res = paginateEditorSurface({
@@ -366,14 +367,31 @@ function updateA4Guides() {
       statPages: els.statPages,
       markdownSource: els.markdownSource,
       isReadMode: els.appShell.classList.contains('read-mode'),
+      force,
     });
-    if (res.mutated) {
-      syncPaperZoomStage();
+    syncPaperZoomStage();
+    if (res.mutated || force) {
       editor.updateSmoothCaret();
       editor.scrollCaretIntoViewIfNeeded();
     }
+    return res;
   } finally {
     _updatingGuides = false;
+  }
+}
+
+function refreshEditorLayout({ force = false } = {}) {
+  updateA4Guides({ force });
+  syncPaperZoomStage();
+  editor.updateSmoothCaret();
+  if (document.fonts && document.fonts.status !== 'loaded' && !_fontsReadyListenerAttached) {
+    _fontsReadyListenerAttached = true;
+    document.fonts.ready.then(() => {
+      _fontsReadyListenerAttached = false;
+      updateA4Guides({ force: true });
+      syncPaperZoomStage();
+      editor.updateSmoothCaret();
+    });
   }
 }
 
@@ -796,8 +814,7 @@ function showDoc(doc) {
   notebooks.renderAll();
   updateLiveStats();
   requestAnimationFrame(() => {
-    syncPaperZoomStage();
-    updateA4Guides();
+    refreshEditorLayout({ force: true });
   });
   setSaveState('ok', 'Otomatik kayıt açık');
 }
@@ -1962,6 +1979,7 @@ function bindUI() {
     els.btnAlignPageScope.classList.toggle('active', state.alignPageScope);
     if (state.alignPageScope) {
       applyPageTextAlign(state.activeDoc?.meta?.textAlign || 'left');
+      refreshEditorLayout({ force: true });
       showToast('Hizalama: tüm sayfaya uygulanacak');
     } else {
       showToast('Hizalama: aktif paragrafa uygulanacak');
@@ -1975,6 +1993,7 @@ function bindUI() {
       if (state.alignPageScope) {
         state.activeDoc.meta.textAlign = align === 'left' ? '' : align;
         applyPageTextAlign(align);
+        refreshEditorLayout({ force: true });
         scheduleSave();
         return;
       }
@@ -1992,6 +2011,7 @@ function bindUI() {
     state.activeDoc.meta.hideTitle = true;
     applyTitleVisibility(true);
     scheduleSave();
+    refreshEditorLayout({ force: true });
     editor.focus();
     showToast('Başlık kutusu kaldırıldı (H düğmesiyle geri getirebilirsin)');
   });
@@ -2001,6 +2021,7 @@ function bindUI() {
       state.activeDoc.meta.hideTitle = true;
       applyTitleVisibility(true);
       scheduleSave();
+      refreshEditorLayout({ force: true });
       editor.focus();
       showToast('Başlık kutusu kaldırıldı');
     }
@@ -2047,21 +2068,39 @@ function bindUI() {
     const appliedToSelection = editor.applyFontToSelection(chosen);
     if (!appliedToSelection) {
       state.activeDoc.meta.font = chosen;
-      applyEditorTypography(chosen, state.activeDoc.meta.fontSize, state.activeDoc.meta.lineHeight);
+      applyEditorTypography(
+        chosen,
+        state.activeDoc.meta.fontSize || state.config?.defaultFontSize || 18,
+        state.activeDoc.meta.lineHeight || state.config?.defaultLineHeight || 1.75
+      );
       scheduleSave();
       showToast(`Belge fontu: ${chosen}`);
     } else {
       showToast(`Seçili metne "${chosen}" uygulandı`);
     }
+    refreshEditorLayout({ force: true });
+    if (document.fonts?.ready) {
+      document.fonts.ready.then(() => {
+        refreshEditorLayout({ force: true });
+      });
+    }
   });
 
   const changeFontSize = (delta) => {
     if (!state.activeDoc) return;
-    const next = Math.max(13, Math.min(32, (Number(state.activeDoc.meta.fontSize) || 18) + delta));
+    const baseSize = Number(state.activeDoc.meta.fontSize) || Number(state.config?.defaultFontSize) || 18;
+    const next = Math.max(13, Math.min(32, baseSize + delta));
     state.activeDoc.meta.fontSize = next;
-    applyEditorTypography(state.activeDoc.meta.font, next, state.activeDoc.meta.lineHeight);
+    applyEditorTypography(
+      state.activeDoc.meta.font || state.config?.defaultFont,
+      next,
+      state.activeDoc.meta.lineHeight || state.config?.defaultLineHeight || 1.75
+    );
+    refreshEditorLayout({ force: true });
     scheduleSave();
   };
+  els.btnFontDec.addEventListener('mousedown', (e) => e.preventDefault());
+  els.btnFontInc.addEventListener('mousedown', (e) => e.preventDefault());
   els.btnFontDec.addEventListener('click', () => changeFontSize(-1));
   els.btnFontInc.addEventListener('click', () => changeFontSize(1));
 
@@ -2103,7 +2142,7 @@ function bindUI() {
     state.activeDoc.meta.hideTitle = nextHide;
     applyTitleVisibility(nextHide);
     scheduleSave();
-    requestAnimationFrame(updateA4Guides);
+    requestAnimationFrame(() => refreshEditorLayout({ force: true }));
     showToast(nextHide ? 'Sayfa başlığı gizlendi' : 'Sayfa başlığı gösteriliyor');
   });
   window.addEventListener('resize', () => requestAnimationFrame(() => {

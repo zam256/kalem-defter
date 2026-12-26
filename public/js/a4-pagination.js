@@ -47,20 +47,33 @@ function toPaperPx(clientY, paperTop, zoom) {
   return (clientY - paperTop) / zoom;
 }
 
-function getRangeMaxBottomPx(range, paperTop, zoom) {
+function getLineBoxMetricsFromRect(rect, lineHeightPx, paperTop, zoom) {
+  const glyphH = rect.height / zoom;
+  const halfLeading = lineHeightPx > glyphH ? (lineHeightPx - glyphH) / 2 : 0;
+  return {
+    top: toPaperPx(rect.top, paperTop, zoom) - halfLeading,
+    bottom: toPaperPx(rect.bottom, paperTop, zoom) + halfLeading,
+  };
+}
+
+function getRangeMaxBottomPx(range, paperTop, zoom, lineHeightPx = 0) {
   const rects = range.getClientRects();
   let maxBot = -Infinity;
   for (let i = 0; i < rects.length; i++) {
     const r = rects[i];
     if (r && r.height > 0) {
-      const bot = toPaperPx(r.bottom, paperTop, zoom);
+      const bot = lineHeightPx > 0
+        ? getLineBoxMetricsFromRect(r, lineHeightPx, paperTop, zoom).bottom
+        : toPaperPx(r.bottom, paperTop, zoom);
       if (bot > maxBot) maxBot = bot;
     }
   }
   if (maxBot === -Infinity) {
     const br = range.getBoundingClientRect();
     if (br && br.height > 0) {
-      maxBot = toPaperPx(br.bottom, paperTop, zoom);
+      maxBot = lineHeightPx > 0
+        ? getLineBoxMetricsFromRect(br, lineHeightPx, paperTop, zoom).bottom
+        : toPaperPx(br.bottom, paperTop, zoom);
     }
   }
   return maxBot;
@@ -76,14 +89,19 @@ function getRangeFirstVisibleRect(range) {
   return br && br.height > 0 ? br : null;
 }
 
-function getRangeOverflowCharRect(node, offset, pageContentBottom, paperTop, zoom) {
+function getRangeOverflowCharRect(node, offset, pageContentBottom, paperTop, zoom, lineHeightPx = 0) {
   const len = node.nodeValue?.length || 0;
   if (offset >= len) return null;
   const r = document.createRange();
   r.setStart(node, offset);
   r.setEnd(node, Math.min(len, offset + 1));
   const rect = getRangeFirstVisibleRect(r);
-  if (rect && toPaperPx(rect.bottom, paperTop, zoom) > pageContentBottom + 0.5) {
+  const rectBot = rect
+    ? (lineHeightPx > 0
+      ? getLineBoxMetricsFromRect(rect, lineHeightPx, paperTop, zoom).bottom
+      : toPaperPx(rect.bottom, paperTop, zoom))
+    : -Infinity;
+  if (rect && rectBot > pageContentBottom + 0.5) {
     return rect;
   }
   // Boşluk veya görünmez karakter ise aynı düğümde taşan ilk görünür karaktere bak
@@ -91,8 +109,13 @@ function getRangeOverflowCharRect(node, offset, pageContentBottom, paperTop, zoo
     r.setStart(node, i);
     r.setEnd(node, i + 1);
     const cr = getRangeFirstVisibleRect(r);
-    if (cr && cr.width > 0 && toPaperPx(cr.bottom, paperTop, zoom) > pageContentBottom + 0.5) {
-      return cr;
+    if (cr && cr.width > 0) {
+      const crBot = lineHeightPx > 0
+        ? getLineBoxMetricsFromRect(cr, lineHeightPx, paperTop, zoom).bottom
+        : toPaperPx(cr.bottom, paperTop, zoom);
+      if (crBot > pageContentBottom + 0.5) {
+        return cr;
+      }
     }
   }
   return rect;
@@ -108,6 +131,7 @@ export function clearPagination(editorSurface) {
     el.style.marginTop = el.dataset.origMarginTop || '';
     delete el.dataset.pagePush;
     delete el.dataset.origMarginTop;
+    delete el.dataset.naturalMarginTop;
   });
 
   const spacers = [...editorSurface.querySelectorAll(`.${SPACER_CLASS}, [${SPACER_ATTR}]`)];
@@ -372,45 +396,48 @@ export function restoreLogicalSelection(rootEl, saved) {
   }
 }
 
-function getInlineNodesInOrder(block) {
-  const out = [];
-  function walk(node) {
-    if (!node || isPageSpacer(node)) return;
-    if (node.nodeType === Node.TEXT_NODE) {
-      if ((node.nodeValue || '').length > 0) out.push(node);
-      return;
-    }
-    if (node.nodeType !== Node.ELEMENT_NODE) return;
-    if (node.tagName === 'INPUT') return;
-    if (node.tagName === 'BR') {
-      out.push(node);
-      return;
-    }
-    for (const ch of node.childNodes) walk(ch);
-  }
-  walk(block);
-  return out;
-}
-
-function getLastVisibleRectBefore(block, targetNode, paperTop, zoom) {
-  const nodes = getInlineNodesInOrder(block);
+function getLastVisibleRectBefore(block, targetSpacer, paperTop, zoom) {
+  const blockLh = getLineHeightPx(block);
   let lastBot = -Infinity;
+  let stopped = false;
   const r = document.createRange();
 
-  for (const n of nodes) {
-    if (n === targetNode) break;
-    if (n.nodeType === Node.TEXT_NODE) {
-      r.selectNodeContents(n);
-      const b = getRangeMaxBottomPx(r, paperTop, zoom);
+  function walk(node) {
+    if (stopped || !node) return;
+    if (node === targetSpacer) {
+      stopped = true;
+      return;
+    }
+    if (isPageSpacer(node)) return;
+
+    if (node.nodeType === Node.TEXT_NODE) {
+      if ((node.nodeValue || '').length === 0) return;
+      const effLh = Math.max(blockLh, getLineHeightPx(node.parentElement || block));
+      r.selectNodeContents(node);
+      const b = getRangeMaxBottomPx(r, paperTop, zoom, effLh);
       if (b > lastBot) lastBot = b;
-    } else if (n.nodeType === Node.ELEMENT_NODE) {
-      const rect = n.getBoundingClientRect();
+      return;
+    }
+
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    if (node.tagName === 'INPUT') return;
+
+    if (node.tagName === 'BR') {
+      const rect = node.getBoundingClientRect();
       if (rect && rect.height > 0) {
-        const b = toPaperPx(rect.bottom, paperTop, zoom);
+        const b = getLineBoxMetricsFromRect(rect, blockLh, paperTop, zoom).bottom;
         if (b > lastBot) lastBot = b;
       }
+      return;
+    }
+
+    for (const ch of node.childNodes) {
+      walk(ch);
+      if (stopped) return;
     }
   }
+
+  walk(block);
   return lastBot === -Infinity ? null : lastBot;
 }
 
@@ -483,7 +510,17 @@ function getFirstVisibleTopAfter(block, spacerEl, paperTop, zoom) {
  */
 export function findOverflowLineBreak(block, pageContentBottom, paperTop, zoom, { skipAfterSpacer = null, segmentTopPx = null } = {}) {
   const blkRect = block.getBoundingClientRect();
-  const baseTopPx = segmentTopPx !== null ? segmentTopPx : toPaperPx(blkRect.top, paperTop, zoom);
+  const cs = window.getComputedStyle(block);
+  const blockLh = getLineHeightPx(block);
+  const padTop = parseFloat(cs.paddingTop) || 0;
+  const borderTop = parseFloat(cs.borderTopWidth) || 0;
+  const padBottom = parseFloat(cs.paddingBottom) || 0;
+  const borderBottom = parseFloat(cs.borderBottomWidth) || 0;
+  const baseTopPx = segmentTopPx !== null
+    ? segmentTopPx
+    : toPaperPx(blkRect.top, paperTop, zoom) + (skipAfterSpacer ? 0 : padTop + borderTop);
+  const effectiveBottom = pageContentBottom - padBottom - borderBottom;
+  const firstLineThreshold = Math.max(4, blockLh * 0.65);
   const range = document.createRange();
 
   let active = !skipAfterSpacer;
@@ -511,10 +548,11 @@ export function findOverflowLineBreak(block, pageContentBottom, paperTop, zoom, 
       const len = val.length;
       if (len === 0) return null;
 
+      const effLh = Math.max(blockLh, getLineHeightPx(node.parentElement || block));
       range.setStart(node, 0);
       range.setEnd(node, len);
-      const maxBot = getRangeMaxBottomPx(range, paperTop, zoom);
-      if (maxBot <= pageContentBottom + 0.5) return null;
+      const maxBot = getRangeMaxBottomPx(range, paperTop, zoom, effLh);
+      if (maxBot <= effectiveBottom + 0.5) return null;
 
       // Monotonik önek ikili araması: sınırı aşan en küçük karakter indeksi
       let lo = 0;
@@ -524,8 +562,8 @@ export function findOverflowLineBreak(block, pageContentBottom, paperTop, zoom, 
         const mid = (lo + hi) >> 1;
         range.setStart(node, 0);
         range.setEnd(node, mid + 1);
-        const mb = getRangeMaxBottomPx(range, paperTop, zoom);
-        if (mb > pageContentBottom + 0.5) {
+        const mb = getRangeMaxBottomPx(range, paperTop, zoom, effLh);
+        if (mb > effectiveBottom + 0.5) {
           ans = mid;
           hi = mid - 1;
         } else {
@@ -533,13 +571,15 @@ export function findOverflowLineBreak(block, pageContentBottom, paperTop, zoom, 
         }
       }
 
-      const charRect = getRangeOverflowCharRect(node, ans, pageContentBottom, paperTop, zoom);
-      const lineTopPx = charRect ? toPaperPx(charRect.top, paperTop, zoom) : baseTopPx;
+      const charRect = getRangeOverflowCharRect(node, ans, effectiveBottom, paperTop, zoom, effLh);
+      const lineTopPx = charRect
+        ? getLineBoxMetricsFromRect(charRect, effLh, paperTop, zoom).top
+        : baseTopPx;
 
-      if (lineTopPx <= baseTopPx + 4 && !skipAfterSpacer) {
+      if (lineTopPx <= baseTopPx + firstLineThreshold && !skipAfterSpacer) {
         return { pushWholeBlock: true, lineTopPx };
       }
-      if (lineTopPx <= baseTopPx + 4 && skipAfterSpacer) {
+      if (lineTopPx <= baseTopPx + firstLineThreshold && skipAfterSpacer) {
         // Zaten sayfa başında ama hâlâ tek satır sığmıyorsa (aşırı büyük font vb.) döngüyü engelle
         return null;
       }
@@ -551,11 +591,13 @@ export function findOverflowLineBreak(block, pageContentBottom, paperTop, zoom, 
 
     if (node.tagName === 'BR') {
       const r = node.getBoundingClientRect();
-      if (r && r.height > 0 && toPaperPx(r.bottom, paperTop, zoom) > pageContentBottom + 0.5) {
-        const lineTopPx = toPaperPx(r.top, paperTop, zoom);
-        if (lineTopPx <= baseTopPx + 4 && !skipAfterSpacer) return { pushWholeBlock: true, lineTopPx };
-        if (lineTopPx <= baseTopPx + 4 && skipAfterSpacer) return null;
-        return { beforeNode: node, lineTopPx };
+      if (r && r.height > 0) {
+        const m = getLineBoxMetricsFromRect(r, blockLh, paperTop, zoom);
+        if (m.bottom > effectiveBottom + 0.5) {
+          if (m.top <= baseTopPx + firstLineThreshold && !skipAfterSpacer) return { pushWholeBlock: true, lineTopPx: m.top };
+          if (m.top <= baseTopPx + firstLineThreshold && skipAfterSpacer) return null;
+          return { beforeNode: node, lineTopPx: m.top };
+        }
       }
       return null;
     }
@@ -570,20 +612,33 @@ export function findOverflowLineBreak(block, pageContentBottom, paperTop, zoom, 
   return scan(block);
 }
 
-function pushBlockToY(block, currentTopPx, targetTopPx) {
+function pushBlockToY(block, currentTopPx, targetTopPx, paperTop, zoom) {
   const push = Math.max(0, Math.round(targetTopPx - currentTopPx));
   if (push <= 0 || push >= A4_HEIGHT_PX * 1.5) return false;
+  const curMargin = parseFloat(window.getComputedStyle(block).marginTop) || 0;
   if (!('origMarginTop' in block.dataset)) {
     block.dataset.origMarginTop = block.style.marginTop || '';
+    block.dataset.naturalMarginTop = String(curMargin);
   }
-  const curMargin = parseFloat(window.getComputedStyle(block).marginTop) || 0;
   const prevPush = Number(block.dataset.pagePush || 0);
+  let nextMargin = Math.round(curMargin + push);
+  block.style.marginTop = `${nextMargin}px`;
+
+  // CSS margin-collapsing nedeniyle eksik kayma olduysa gerçek konuma göre telafi et
+  if (paperTop !== undefined && zoom > 0) {
+    const actualTopPx = toPaperPx(block.getBoundingClientRect().top, paperTop, zoom);
+    const delta = Math.round(targetTopPx - actualTopPx);
+    if (Math.abs(delta) >= 1 && nextMargin + delta >= 0) {
+      nextMargin += delta;
+      block.style.marginTop = `${nextMargin}px`;
+    }
+  }
+
   block.dataset.pagePush = String(prevPush + push);
-  block.style.marginTop = `${Math.round(curMargin + push)}px`;
   return true;
 }
 
-function insertSpacerAtBreak(brk, initialHeightPx) {
+function insertSpacerAtBreak(brk, initialHeightPx, block) {
   const spacer = document.createElement('span');
   spacer.className = SPACER_CLASS;
   spacer.setAttribute(SPACER_ATTR, '1');
@@ -591,7 +646,11 @@ function insertSpacerAtBreak(brk, initialHeightPx) {
   spacer.style.height = `${Math.max(1, Math.round(initialHeightPx))}px`;
 
   if (brk.beforeNode && brk.beforeNode.parentNode) {
-    brk.beforeNode.parentNode.insertBefore(spacer, brk.beforeNode);
+    let target = brk.beforeNode;
+    while (block && target.parentNode && target.parentNode !== block && target === target.parentNode.firstChild) {
+      target = target.parentNode;
+    }
+    target.parentNode.insertBefore(spacer, target);
     return spacer;
   }
 
@@ -601,7 +660,12 @@ function insertSpacerAtBreak(brk, initialHeightPx) {
   const off = Math.max(0, Math.min(len, brk.offset));
 
   if (off === 0) {
-    textNode.parentNode.insertBefore(spacer, textNode);
+    // Inline etiket (<mark>, <code>, <strong>...) başında bölünmeyi engelle: üste tırman
+    let target = textNode;
+    while (block && target.parentNode && target.parentNode !== block && target === target.parentNode.firstChild) {
+      target = target.parentNode;
+    }
+    target.parentNode.insertBefore(spacer, target);
   } else if (off >= len) {
     textNode.parentNode.insertBefore(spacer, textNode.nextSibling);
   } else {
@@ -649,7 +713,7 @@ function paginateSingleBlock(blk, paperTop, zoom) {
 
   // Bölge 1: Sayfa üst boşluğunun içinde (2. sayfa ve sonrası)
   if (m.pageIdx > 0 && topPx < m.pageContentTop - PUSH_TOLERANCE_PX) {
-    if (pushBlockToY(blk, topPx, m.pageContentTop)) {
+    if (pushBlockToY(blk, topPx, m.pageContentTop, paperTop, zoom)) {
       r = blk.getBoundingClientRect();
       topPx = toPaperPx(r.top, paperTop, zoom);
       botPx = toPaperPx(r.bottom, paperTop, zoom);
@@ -657,7 +721,7 @@ function paginateSingleBlock(blk, paperTop, zoom) {
     }
   } else if (topPx >= m.pageContentBottom - PUSH_TOLERANCE_PX) {
     // Bölge 2: Alt boşluk veya sayfa arası kırılım bandında (boş <p><br></p> dahil)
-    if (pushBlockToY(blk, topPx, m.nextPageContentTop)) {
+    if (pushBlockToY(blk, topPx, m.nextPageContentTop, paperTop, zoom)) {
       r = blk.getBoundingClientRect();
       topPx = toPaperPx(r.top, paperTop, zoom);
       botPx = toPaperPx(r.bottom, paperTop, zoom);
@@ -671,7 +735,7 @@ function paginateSingleBlock(blk, paperTop, zoom) {
   if (WHOLE_BLOCK_TAGS.has(tag)) {
     const hPx = botPx - topPx;
     if (hPx < A4_HEIGHT_PX * 0.85) {
-      pushBlockToY(blk, topPx, m.nextPageContentTop);
+      pushBlockToY(blk, topPx, m.nextPageContentTop, paperTop, zoom);
     }
     return;
   }
@@ -695,7 +759,7 @@ function paginateSingleBlock(blk, paperTop, zoom) {
     if (!brk) break;
 
     if (brk.pushWholeBlock) {
-      if (pushBlockToY(blk, topPx, curM.nextPageContentTop)) {
+      if (pushBlockToY(blk, topPx, curM.nextPageContentTop, paperTop, zoom)) {
         r = blk.getBoundingClientRect();
         topPx = toPaperPx(r.top, paperTop, zoom);
         segTopPx = topPx;
@@ -706,21 +770,19 @@ function paginateSingleBlock(blk, paperTop, zoom) {
     }
 
     const initialH = Math.max(1, Math.ceil(curM.nextPageContentTop - brk.lineTopPx));
-    const spacer = insertSpacerAtBreak(brk, initialH);
+    const spacer = insertSpacerAtBreak(brk, initialH, blk);
     if (!spacer) break;
 
-    // Öz-kalibrasyon: spacer sonrası ilk satırın tam nextPageContentTop'a oturmasını sağla
-    const actualTopPx = getFirstVisibleTopAfter(blk, spacer, paperTop, zoom);
-    if (actualTopPx !== null) {
-      const delta = Math.round(curM.nextPageContentTop - actualTopPx);
-      const nextH = initialH + delta;
-      if (Math.abs(delta) >= 1 && nextH > 0) {
-        spacer.style.height = `${nextH}px`;
-      }
+    // Öz-kalibrasyon: spacer alt kenarını (sonraki satır kutusunun üstünü) tam nextPageContentTop'a oturt
+    const actualSpBotPx = toPaperPx(spacer.getBoundingClientRect().bottom, paperTop, zoom);
+    const delta = Math.round(curM.nextPageContentTop - actualSpBotPx);
+    const nextH = initialH + delta;
+    if (Math.abs(delta) >= 1 && nextH > 0) {
+      spacer.style.height = `${nextH}px`;
     }
 
     lastSpacer = spacer;
-    segTopPx = curM.nextPageContentTop;
+    segTopPx = toPaperPx(spacer.getBoundingClientRect().bottom, paperTop, zoom);
     curPageIdx += 1;
   }
 }
@@ -751,13 +813,19 @@ export function isPaginationStillValid(editorSurface, paperCard, zoom) {
     // Üstte metin silindiyse önceki içerik artık daha yüksekte olabilir
     const prevBot = getLastVisibleRectBefore(blk, sp, paperTop, zoom);
     const lh = getLineHeightPx(blk);
-    if (prevBot !== null && prevBot + lh <= m.pageContentBottom - 2) {
+    const blkCs = window.getComputedStyle(blk);
+    const blkPadBot = (parseFloat(blkCs.paddingBottom) || 0) + (parseFloat(blkCs.borderBottomWidth) || 0);
+    const effectivePageBottom = m.pageContentBottom - blkPadBot;
+    if (prevBot !== null && prevBot + lh <= effectivePageBottom - 2) {
       return false;
     }
 
-    // Spacer sonrası ilk satır tam nextPageContentTop hizasında mı?
+    // Spacer sonrası ilk görünür glif satırı nextPageContentTop civarında mı (yarım-leading toleranslı)?
     const afterTop = getFirstVisibleTopAfter(blk, sp, paperTop, zoom);
-    if (afterTop !== null && Math.abs(afterTop - m.nextPageContentTop) > VALID_TOLERANCE_PX) {
+    if (
+      afterTop !== null &&
+      (afterTop < m.nextPageContentTop - VALID_TOLERANCE_PX || afterTop > m.nextPageContentTop + lh * 0.75)
+    ) {
       return false;
     }
   }
@@ -777,10 +845,12 @@ export function isPaginationStillValid(editorSurface, paperCard, zoom) {
       const neededH = WHOLE_BLOCK_TAGS.has(el.tagName)
         ? Math.max(12, toPaperPx(r.bottom, paperTop, zoom) - topPx)
         : getLineHeightPx(el);
-      const cs = window.getComputedStyle(el);
-      const origMargin = parseFloat(el.dataset.origMarginTop || '') || 0;
-      const effGap = Math.max(origMargin, parseFloat(cs.marginBottom) || 0);
-      if (prevBot !== null && prevBot + effGap * 0.5 + neededH <= prevM.pageContentBottom - 2) {
+      const naturalMarginTop = Number(el.dataset.naturalMarginTop || 0);
+      let prevSib = el.previousElementSibling;
+      while (prevSib && isPageSpacer(prevSib)) prevSib = prevSib.previousElementSibling;
+      const prevMarginBottom = prevSib ? parseFloat(window.getComputedStyle(prevSib).marginBottom) || 0 : 0;
+      const effGap = Math.max(naturalMarginTop, prevMarginBottom);
+      if (prevBot !== null && prevBot + effGap + neededH <= prevM.pageContentBottom - 2) {
         return false;
       }
     }
@@ -866,6 +936,7 @@ export function paginateEditorSurface({
   statPages,
   markdownSource,
   isReadMode = false,
+  force = false,
   onPageCountChange,
 }) {
   if (!paperCard || !a4PageGuides) {
@@ -885,7 +956,7 @@ export function paginateEditorSurface({
 
   let mutated = false;
   if (editorSurface && !editorSurface.hidden) {
-    if (!isPaginationStillValid(editorSurface, paperCard, zoom)) {
+    if (force || !isPaginationStillValid(editorSurface, paperCard, zoom)) {
       const savedSel = saveLogicalSelection(editorSurface);
       clearPagination(editorSurface);
       paperRect = paperCard.getBoundingClientRect();

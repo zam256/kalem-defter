@@ -259,8 +259,8 @@ body.is-resizing-panes .sidebar {
   to { opacity: 1; transform: translateX(0); }
 }
 @keyframes docFadeIn {
-  from { opacity: 0; transform: translateY(5px); }
-  to { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 
 .modal-card {
@@ -1241,6 +1241,11 @@ body.is-resizing-panes .sidebar {
 .editor-surface .a4-page-spacer {
   display: block;
   width: 100%;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 0;
+  line-height: 0;
   pointer-events: none;
   user-select: none;
   -webkit-user-select: none;

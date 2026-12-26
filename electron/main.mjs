@@ -383,6 +383,187 @@ async function runSmokeTest(win) {
           const spacersAfterShort = editorSurface.querySelectorAll('.a4-page-spacer').length;
           const breaksAfterShort = a4PageGuides.querySelectorAll('.a4-page-break').length;
 
+          // 3) Punto (font size) ve zoom değişimlerinde gerçek DOM & hizalama testi
+          const fontSizeChecks = [];
+          let fontSizePaginationOk = true;
+          const prevFontSizeVar = document.documentElement.style.getPropertyValue('--editor-font-size');
+          const prevPageZoomVar = document.documentElement.style.getPropertyValue('--page-zoom');
+          const zoomStage = document.getElementById('paperZoomStage');
+          const prevStageW = zoomStage?.style.width || '';
+          const prevStageH = zoomStage?.style.height || '';
+          const a4Mod = await import('/js/a4-pagination.js');
+          const A4_H = a4Mod.A4_HEIGHT_PX;
+          const GAP = a4Mod.PAGE_GAP_PX;
+          const STEP = a4Mod.PAGE_STEP_PX;
+          const TOP_M = a4Mod.PAGE_TOP_MARGIN_PX;
+
+          const multiP1 = document.createElement('p');
+          multiP1.textContent = longSentence.repeat(26);
+          const multiP2 = document.createElement('p');
+          multiP2.textContent = 'İkinci paragraf kontrol metni. ' + longSentence.repeat(4);
+          const multiBq = document.createElement('blockquote');
+          multiBq.textContent = 'Alıntı bloğu kontrolü: ' + longSentence.repeat(3);
+          const multiTrail = document.createElement('p');
+          multiTrail.innerHTML = '<br>';
+          editorSurface.innerHTML = '';
+          editorSurface.append(multiP1, multiP2, multiBq, multiTrail);
+
+          const measureLayout = (label, fontSize, zoomPct) => {
+            const pr = paperCard.getBoundingClientRect();
+            const z = paperCard.offsetWidth ? pr.width / paperCard.offsetWidth : 1;
+            const bands = [...a4PageGuides.querySelectorAll('.a4-page-break')].map((b) => {
+              const top = parseFloat(b.style.top) || 0;
+              const h = parseFloat(b.style.height) || GAP;
+              return { top, bottom: top + h };
+            });
+
+            let overlaps = 0;
+            const tw = document.createTreeWalker(editorSurface, NodeFilter.SHOW_TEXT);
+            const rr = document.createRange();
+            let node;
+            while ((node = tw.nextNode())) {
+              if (!node.nodeValue || !node.nodeValue.trim()) continue;
+              rr.selectNodeContents(node);
+              for (const cr of rr.getClientRects()) {
+                if (cr.height <= 0) continue;
+                const rTop = (cr.top - pr.top) / z;
+                const rBot = (cr.bottom - pr.top) / z;
+                for (const bb of bands) {
+                  if (rBot > bb.top + 1 && rTop < bb.bottom - 1) overlaps += 1;
+                }
+              }
+            }
+
+            let maxSpacerDrift = 0;
+            for (const sp of editorSurface.querySelectorAll('.a4-page-spacer')) {
+              const sr = sp.getBoundingClientRect();
+              const spTop = (sr.top - pr.top) / z;
+              const spBot = (sr.bottom - pr.top) / z;
+              const prevIdx = Math.floor(Math.max(0, spTop) / STEP);
+              const expectedBot = (prevIdx + 1) * STEP + TOP_M;
+              maxSpacerDrift = Math.max(maxSpacerDrift, Math.abs(spBot - expectedBot));
+            }
+
+            let maxPushDrift = 0;
+            for (const el of editorSurface.querySelectorAll('[data-page-push]')) {
+              const er = el.getBoundingClientRect();
+              const elTop = (er.top - pr.top) / z;
+              const pIdx = Math.floor(Math.max(0, elTop) / STEP);
+              const expectedTop = pIdx * STEP + TOP_M;
+              maxPushDrift = Math.max(maxPushDrift, Math.abs(elTop - expectedTop));
+            }
+
+            const expectedStageH = Math.ceil(paperCard.offsetHeight * (zoomPct / 100));
+            const actualStageH = parseFloat(zoomStage?.style.height || '0') || 0;
+            const stageHDrift = zoomStage ? Math.abs(actualStageH - expectedStageH) : 0;
+
+            return {
+              label,
+              fontSize,
+              zoomPct,
+              breaks: bands.length,
+              spacers: editorSurface.querySelectorAll('.a4-page-spacer').length,
+              pushes: editorSurface.querySelectorAll('[data-page-push]').length,
+              overlaps,
+              maxSpacerDrift: Number(maxSpacerDrift.toFixed(2)),
+              maxPushDrift: Number(maxPushDrift.toFixed(2)),
+              stageHDrift,
+            };
+          };
+
+          const sizeSeq = [18, 13, 22, 28, 32, 18, 14];
+          const breaksBySize = {};
+          const zoomSeq = [
+            { zoomPct: 100, sizes: sizeSeq },
+            { zoomPct: 80, sizes: [22, 32, 14] },
+            { zoomPct: 120, sizes: [22, 32, 14] },
+          ];
+          const btnZoomReset = document.getElementById('btnZoomReset');
+          const btnZoomIn = document.getElementById('btnZoomIn');
+          const btnZoomOut = document.getElementById('btnZoomOut');
+          const prevZoomText = btnZoomReset?.textContent || '100%';
+          const prevSavedZoom = localStorage.getItem('kalem-defter:page-zoom');
+          const prevFontValText = document.getElementById('fontSizeVal')?.textContent || '18';
+
+          const setTestZoom = (targetPct) => {
+            btnZoomReset?.click();
+            const steps = Math.round((targetPct - 100) / 10);
+            if (steps > 0) {
+              for (let s = 0; s < steps; s++) btnZoomIn?.click();
+            } else if (steps < 0) {
+              for (let s = 0; s < -steps; s++) btnZoomOut?.click();
+            }
+          };
+
+          for (const zp of zoomSeq) {
+            setTestZoom(zp.zoomPct);
+            await waitRafs();
+            for (const sz of zp.sizes) {
+              document.documentElement.style.setProperty('--editor-font-size', sz + 'px');
+              const fv = document.getElementById('fontSizeVal');
+              if (fv) fv.textContent = String(sz);
+              const firstRes = a4Mod.paginateEditorSurface({
+                editorSurface,
+                paperCard,
+                a4PageGuides,
+                statPages: document.getElementById('statPages'),
+                markdownSource: document.getElementById('markdownSource'),
+                isReadMode: false,
+                force: true,
+              });
+              if (zoomStage) {
+                const zz = zp.zoomPct / 100;
+                zoomStage.style.width = Math.ceil(paperCard.offsetWidth * zz) + 'px';
+                zoomStage.style.height = Math.ceil(paperCard.offsetHeight * zz) + 'px';
+              }
+              await waitRafs();
+              const info = measureLayout(zp.zoomPct + '%@' + sz + 'px', sz, zp.zoomPct);
+              const secondRes = a4Mod.paginateEditorSurface({
+                editorSurface,
+                paperCard,
+                a4PageGuides,
+                statPages: document.getElementById('statPages'),
+                markdownSource: document.getElementById('markdownSource'),
+                isReadMode: false,
+                force: false,
+              });
+              info.thrashMutated = Boolean(secondRes.mutated);
+              info.pageCount = firstRes.pageCount;
+              fontSizeChecks.push(info);
+              if (zp.zoomPct === 100) breaksBySize[sz] = info.breaks;
+
+              if (
+                info.overlaps !== 0 ||
+                info.maxSpacerDrift > 2.5 ||
+                info.maxPushDrift > 2.5 ||
+                info.stageHDrift > 2 ||
+                info.thrashMutated
+              ) {
+                fontSizePaginationOk = false;
+              }
+            }
+          }
+
+          if (breaksBySize[32] <= breaksBySize[13] || breaksBySize[14] >= breaksBySize[32]) {
+            fontSizePaginationOk = false;
+          }
+
+          // Stilleri geri al
+          setTestZoom(parseInt(prevZoomText, 10) || 100);
+          if (prevSavedZoom === null) localStorage.removeItem('kalem-defter:page-zoom');
+          else localStorage.setItem('kalem-defter:page-zoom', prevSavedZoom);
+          if (prevFontSizeVar) document.documentElement.style.setProperty('--editor-font-size', prevFontSizeVar);
+          else document.documentElement.style.removeProperty('--editor-font-size');
+          if (prevPageZoomVar) document.documentElement.style.setProperty('--page-zoom', prevPageZoomVar);
+          else document.documentElement.style.removeProperty('--page-zoom');
+          if (zoomStage) {
+            zoomStage.style.width = prevStageW;
+            zoomStage.style.height = prevStageH;
+          }
+          if (btnZoomReset) btnZoomReset.textContent = prevZoomText;
+          const fontSizeValEl = document.getElementById('fontSizeVal');
+          if (fontSizeValEl) fontSizeValEl.textContent = prevFontValText;
+
           // Geri al
           emptyState.hidden = prevEmptyHidden;
           docWorkspace.hidden = prevWsHidden;
@@ -399,6 +580,8 @@ async function runSmokeTest(win) {
             trailOverlaps,
             spacersAfterShort,
             breaksAfterShort,
+            fontSizePaginationOk,
+            fontSizeChecks,
           };
           a4PaginationOk =
             spacersAfterLong >= 1 &&
@@ -407,7 +590,8 @@ async function runSmokeTest(win) {
             overlapCount === 0 &&
             !trailOverlaps &&
             spacersAfterShort === 0 &&
-            breaksAfterShort === 0;
+            breaksAfterShort === 0 &&
+            fontSizePaginationOk;
         }
         const hasNoteCountField = Array.isArray(treeRes?.data?.tree) && treeRes.data.tree.every((n) => n.type !== 'folder' || typeof n.noteCount === 'number');
         const customSelectCount = document.querySelectorAll('.cs-wrap .cs-trigger').length;
